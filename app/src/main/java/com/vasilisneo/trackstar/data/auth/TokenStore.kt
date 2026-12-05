@@ -87,6 +87,7 @@ class TokenStore(context: Context) {
         // Wipe the local cache so the next account doesn't see the previous user's data (mirrors
         // iOS's per-user isolated Realm).
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
+        com.vasilisneo.trackstar.data.community.CommunityStore.reset()
         // Detach the RevenueCat customer so the next sign-in starts clean (mirrors iOS logout).
         com.vasilisneo.trackstar.data.billing.BillingManager.logOut()
     }
@@ -98,6 +99,7 @@ class TokenStore(context: Context) {
         AuthTokenHolder.refreshToken = null
         AuthTokenHolder.userId = null
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
+        com.vasilisneo.trackstar.data.community.CommunityStore.reset()
     }
 
     private companion object {

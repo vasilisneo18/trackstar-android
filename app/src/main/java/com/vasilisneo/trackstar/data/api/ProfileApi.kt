@@ -39,6 +39,7 @@ data class ProfileResponse(
     val notifyComments: Boolean? = null,
     val notifySessionCompletions: Boolean? = null,
     val bronzeGrantsRemaining: Int? = null,   // coach: free Bronze grants left to give athletes
+    val communityTermsAccepted: Boolean? = null,   // agreed to the community guidelines
 )
 
 // Partial profile update — mirrors com.fitnessbook.dto.UpdateProfileRequest. Only non-null fields are

@@ -139,6 +139,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Remote images with memory + disk cache (exercise library photos).
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     // CameraX — live camera preview + frame analysis for the QR scanner.
     implementation("androidx.camera:camera-core:1.4.1")
     implementation("androidx.camera:camera-camera2:1.4.1")
