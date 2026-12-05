@@ -408,6 +408,32 @@ private fun SuggestedPeople(onOpen: (String) -> Unit) {
 
 // MARK: - My page
 
+/** The profile picture's options: the picture large, then choose a new one or remove it. */
+@Composable
+private fun ProfilePhotoSheet(avatarUrl: String?, initials: String, onDismiss: () -> Unit, onPick: () -> Unit, onRemove: () -> Unit) {
+    CommunitySheet(onDismiss, fullHeight = false) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            UserAvatar(avatarUrl, initials, 112.dp)
+            Text("Profile photo", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+            PhotoOption(if (avatarUrl == null) "Add a photo" else "Choose a new photo", Icons.Filled.Photo, TrackstarAccent, onPick)
+            if (avatarUrl != null) PhotoOption("Remove photo", Icons.Filled.Delete, Color(0xFFFF5A52), onRemove)
+        }
+    }
+}
+
+@Composable
+private fun PhotoOption(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = if (tint == TrackstarAccent) Color.White else tint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 /** A compact profile row (picture, name, counts, public / private), my communities across, then my
  *  posts as a grid or, with the small toggle, as full posts. */
 @Composable
@@ -454,12 +480,9 @@ private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCom
                             Icon(Icons.Filled.CameraAlt, tr("Change photo"), tint = Color.White, modifier = Modifier.size(12.dp))
                         }
                     }
-                    DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
-                        MenuItem(if (m.avatarUrl == null) "Add a photo" else "Change photo", Icons.Filled.Photo) {
-                            photoMenu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                        if (m.avatarUrl != null) MenuItem("Remove photo", Icons.Filled.Delete, destructive = true) { photoMenu = false; savePhoto(null) }
-                    }
+                    if (photoMenu) ProfilePhotoSheet(m.avatarUrl, m.initials, onDismiss = { photoMenu = false },
+                        onPick = { photoMenu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onRemove = { photoMenu = false; savePhoto(null) })
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
