@@ -206,7 +206,7 @@ private fun CommunityHome(
                         Section.Mine -> addMenu = true
                     }
                 }
-                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                TrackstarMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                     if (hasJoined) MenuItem("New post", Icons.Outlined.Edit) { addMenu = false; gate.require { composing = true } }
                     MenuItem("Create community", CommunityIcon) { addMenu = false; gate.require { creating = true } }
                 }
@@ -408,34 +408,6 @@ private fun SuggestedPeople(onOpen: (String) -> Unit) {
 
 // MARK: - My page
 
-/** The profile picture's options: the picture large, then choose a new one or remove it. */
-@Composable
-private fun ProfilePhotoSheet(avatarUrl: String?, initials: String, onDismiss: () -> Unit, onPick: () -> Unit, onRemove: () -> Unit) {
-    CommunitySheet(onDismiss, fullHeight = false) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            UserAvatar(avatarUrl, initials, 112.dp)
-            Text("Profile photo", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-            PhotoOption(if (avatarUrl == null) "Add a photo" else "Choose a new photo", Icons.Filled.Photo, TrackstarAccent, onPick)
-            if (avatarUrl != null) PhotoOption("Remove photo", Icons.Filled.Delete, Color(0xFFFF5A52), onRemove)
-        }
-    }
-}
-
-@Composable
-private fun PhotoOption(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(title, color = if (tint == TrackstarAccent) Color.White else tint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-/** A compact profile row (picture, name, counts, public / private), my communities across, then my
- *  posts as a grid or, with the small toggle, as full posts. */
 @Composable
 private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCommunity: (String) -> Unit,
                    onOpenPerson: (String) -> Unit, onDiscover: () -> Unit) {
@@ -480,9 +452,12 @@ private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCom
                             Icon(Icons.Filled.CameraAlt, tr("Change photo"), tint = Color.White, modifier = Modifier.size(12.dp))
                         }
                     }
-                    if (photoMenu) ProfilePhotoSheet(m.avatarUrl, m.initials, onDismiss = { photoMenu = false },
-                        onPick = { photoMenu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        onRemove = { photoMenu = false; savePhoto(null) })
+                    TrackstarMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
+                        MenuItem(if (m.avatarUrl == null) "Add a photo" else "Change photo", Icons.Filled.Photo) {
+                            photoMenu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        if (m.avatarUrl != null) MenuItem("Remove photo", Icons.Filled.Delete, destructive = true) { photoMenu = false; savePhoto(null) }
+                    }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -502,7 +477,7 @@ private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCom
                             Text(if (isPrivate) "Private" else "Public", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Icon(Icons.Filled.ExpandMore, null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(14.dp))
                         }
-                        DropdownMenu(expanded = privacyMenu, onDismissRequest = { privacyMenu = false }) {
+                        TrackstarMenu(expanded = privacyMenu, onDismissRequest = { privacyMenu = false }) {
                             MenuItem("Public", Icons.Filled.Public) { privacyMenu = false; scope.launch { runCatching { CommunityStore.setPrivate(false) }.onFailure { error = communityErrorMessage(it, null) } } }
                             MenuItem("Private", Icons.Outlined.Lock) { privacyMenu = false; scope.launch { runCatching { CommunityStore.setPrivate(true) }.onFailure { error = communityErrorMessage(it, null) } } }
                         }
@@ -688,7 +663,7 @@ fun CommunityDetailScreen(
                 if (c.inviteLink != null) RoundIconButton(Icons.Filled.PersonAdd, tr("Invite")) { showInvite = true }
                 Box {
                     RoundIconButton(Icons.Filled.MoreHoriz, tr("More")) { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (c.isOwner) MenuItem("Edit community", Icons.Filled.Edit) { menu = false; editing = true }
                         if (c.isMember) {
                             MenuItem("Members", Icons.Filled.Groups) { menu = false; showMembers = true }

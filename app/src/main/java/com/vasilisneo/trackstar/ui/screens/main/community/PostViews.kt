@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -207,7 +208,7 @@ fun PostCard(
                 Box(Modifier.size(34.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.MoreHoriz, tr("More"), tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (canPin) MenuItem(if (post.isPinned) "Unpin" else "Pin to top", Icons.Filled.PushPin) {
                         menu = false
                         scope.launch {
@@ -256,10 +257,29 @@ fun PostCard(
     viewing?.let { start -> PhotoViewer(post.images, start) { viewing = null } }
 }
 
+/** The app's rounded dark menu — the same look as the session and meal menus. */
+@Composable
+internal fun TrackstarMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = Color(0xFF1E1E2A),
+        shadowElevation = 16.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        content = content,
+    )
+}
+
 @Composable
 internal fun MenuItem(title: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
-    val color = if (destructive) Color(0xFFFF453A) else Color.Unspecified
-    DropdownMenuItem(text = { Text(title, color = color) }, leadingIcon = { Icon(icon, null, tint = if (destructive) color else Color.Unspecified) }, onClick = onClick)
+    val color = if (destructive) Color(0xFFFF453A) else Color.White
+    Row(Modifier.widthIn(min = 200.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
+        Icon(icon, null, tint = color.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+    }
 }
 
 // MARK: - Photos and route
@@ -556,7 +576,7 @@ fun PostCommentRow(c: PostComment, onOpenPerson: (String) -> Unit, onDelete: () 
             Box(Modifier.size(28.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.MoreHoriz, tr("More"), tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (c.canDelete) MenuItem("Delete comment", Icons.Filled.Delete, destructive = true) { menu = false; onDelete() }
                 if (canReport) MenuItem("Report comment", Icons.Filled.Flag) { menu = false; onReport() }
             }

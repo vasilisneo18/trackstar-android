@@ -212,9 +212,9 @@ fun PostComposerSheet(fixedCommunity: CommunitySummary?, item: ShareableItem?, g
                             color = if (communityId == null) TrackstarAccent else Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Filled.ExpandMore, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                     }
-                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    TrackstarMenu(expanded = picking, onDismissRequest = { picking = false }) {
                         joined.forEach { c ->
-                            androidx.compose.material3.DropdownMenuItem(text = { RawText(c.name) }, onClick = { communityId = c.id; picking = false })
+                            androidx.compose.material3.DropdownMenuItem(text = { RawText(c.name, color = Color.White) }, onClick = { communityId = c.id; picking = false })
                         }
                     }
                 }
@@ -547,7 +547,7 @@ fun PeopleListSheet(list: PeopleList, gate: GuidelinesGate, onDismiss: () -> Uni
                             onApprove = { scope.launch { runCatching { CommunityStore.answerFollowRequest(p.userId, true) }; people = people?.filter { it.userId != p.userId } } })
                         list.kind == PeopleList.Kind.Followers && isMine -> Box {
                             Icon(Icons.Filled.MoreHoriz, tr("More"), tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(30.dp).clickable { menuFor = p.userId }.padding(5.dp))
-                            DropdownMenu(expanded = menuFor == p.userId, onDismissRequest = { menuFor = null }) {
+                            TrackstarMenu(expanded = menuFor == p.userId, onDismissRequest = { menuFor = null }) {
                                 MenuItem("Remove follower", Icons.Filled.PersonRemove, destructive = true) {
                                     menuFor = null
                                     scope.launch { runCatching { CommunityStore.removeFollower(p.userId) }; people = people?.filter { it.userId != p.userId } }
@@ -716,7 +716,7 @@ fun CommunityMembersSheet(community: CommunitySummary, gate: GuidelinesGate, onD
                         if (p.isOwner) Text("Owner", color = TrackstarAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         else if (community.isOwner) Box {
                             Icon(Icons.Filled.MoreHoriz, tr("More"), tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(30.dp).clickable { menuFor = p.userId }.padding(5.dp))
-                            DropdownMenu(expanded = menuFor == p.userId, onDismissRequest = { menuFor = null }) {
+                            TrackstarMenu(expanded = menuFor == p.userId, onDismissRequest = { menuFor = null }) {
                                 MenuItem("Remove from community", Icons.Filled.PersonRemove, destructive = true) { menuFor = null; removing = p }
                             }
                         }

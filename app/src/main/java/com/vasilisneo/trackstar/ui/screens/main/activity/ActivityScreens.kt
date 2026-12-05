@@ -889,13 +889,9 @@ fun ActivityDetailContent(
                     if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
                     else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
-                androidx.compose.material3.DropdownMenu(expanded = shareChoice, onDismissRequest = { shareChoice = false }) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Post to a community") },
-                        leadingIcon = { Icon(Icons.Filled.Public, null) },
-                        onClick = { shareChoice = false; communityGate.require { posting = true } })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Share as image") },
-                        leadingIcon = { Icon(Icons.Filled.IosShare, null) },
-                        onClick = { shareChoice = false; share() })
+                com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = shareChoice, onDismissRequest = { shareChoice = false }) {
+                    com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Post to a community", Icons.Filled.Public) { shareChoice = false; communityGate.require { posting = true } }
+                    com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Share as image", Icons.Filled.IosShare) { shareChoice = false; share() }
                 }
             }
         }
