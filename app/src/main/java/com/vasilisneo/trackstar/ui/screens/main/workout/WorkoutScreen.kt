@@ -83,6 +83,9 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.foundation.gestures.scrollBy
 import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -160,10 +163,6 @@ fun WorkoutScreen(
     val selectedDate = viewModel.selectedDate
     val today = LocalDate.now()
     val isPast = selectedDate.isBefore(today)
-    // Dashboard pinning — long-press a card to pin it above the workout (mirrors iOS @AppStorage).
-    val stepsPinned = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("dashPinSteps", false)
-    val bookPinned = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("dashPinBook", false)
-    val dietPinned = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("dashPinDiet", false)
     // Per-widget visibility — users add/remove dashboard widgets via the gallery + long-press menu.
     val showStepsWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowSteps", true)
     val showDietWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowDiet", true)
@@ -211,79 +210,24 @@ fun WorkoutScreen(
     LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.activity.TrailCatalog.refreshEnabled() }
     val hikingVisible = showHikingWidget.value && trailsEnabled
     val lastSlopeType = { com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("slopesLastType", "ski")) }
-    val slopesCard: @Composable (Modifier) -> Unit = { m ->
-        com.vasilisneo.trackstar.ui.components.IosContextMenu(
-            actions = listOf(com.vasilisneo.trackstar.ui.components.ContextMenuAction(
-                "Remove from Home", Icons.Filled.RemoveCircleOutline, destructive = true,
-                onClick = { showSlopesWidget.value = false })),
-            modifier = m,
-            onClick = { recordActivityType = lastSlopeType() },
-        ) {
-            com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(
-                date = selectedDate, lastType = lastSlopeType(),
-                onRecord = { recordActivityType = lastSlopeType() },
-                // Resort and trail maps are paid — Free gets the upgrade screen.
-                onResorts = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showResorts = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
-                onGroups = { showGroups = true },
-                onLongPress = it,
-            )
-        }
-    }
-    val hikingCard: @Composable (Modifier) -> Unit = { m ->
-        com.vasilisneo.trackstar.ui.components.IosContextMenu(
-            actions = listOf(com.vasilisneo.trackstar.ui.components.ContextMenuAction(
-                "Remove from Home", Icons.Filled.RemoveCircleOutline, destructive = true,
-                onClick = { showHikingWidget.value = false })),
-            modifier = m,
-            onClick = { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike },
-        ) {
-            com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(
-                date = selectedDate,
-                onRecord = { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike },
-                onTrails = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showTrails = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
-                onGroups = { showGroups = true },
-                onLongPress = it,
-            )
-        }
-    }
-    // Steps and Activity sit side by side as half tiles (mirrors iOS's movementSection); Steps alone
-    // keeps its full card, Activity alone stays a half tile.
     val recordActivity = {
         recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run"))
     }
-    val movementRow: @Composable (Modifier, Boolean) -> Unit = { m, withSteps ->
-        val steps = withSteps && showStepsWidget.value
-        val activity = showActivityWidget.value
-        if (steps && !activity) {
-            PinnableCard(pinned = stepsPinned.value, onTogglePin = { stepsPinned.value = !stepsPinned.value },
-                onRemove = { showStepsWidget.value = false }, modifier = m) {
-                com.vasilisneo.trackstar.ui.screens.main.DailyStepsCard(date = selectedDate)
-            }
-        } else if (activity) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = m.fillMaxWidth()) {
-                if (steps) {
-                    PinnableCard(pinned = stepsPinned.value, onTogglePin = { stepsPinned.value = !stepsPinned.value },
-                        onRemove = { showStepsWidget.value = false }, modifier = Modifier.weight(1f)) {
-                        com.vasilisneo.trackstar.ui.screens.main.StepsHalfTile(date = selectedDate)
-                    }
-                }
-                com.vasilisneo.trackstar.ui.components.IosContextMenu(
-                    actions = listOf(com.vasilisneo.trackstar.ui.components.ContextMenuAction(
-                        "Remove from Home", Icons.Filled.RemoveCircleOutline, destructive = true,
-                        onClick = { showActivityWidget.value = false })),
-                    modifier = Modifier.weight(1f),
-                    onClick = recordActivity,
-                ) {
-                    com.vasilisneo.trackstar.ui.screens.main.activity.ActivityHomeCard(date = selectedDate, onRecord = recordActivity,
-                        onGroups = { showGroups = true }, onLongPress = it)
-                }
-                if (!steps) Spacer(Modifier.weight(1f))
-            }
-        }
+    // Widget order: long-press → Rearrange, then drag (HomeLayout.kt). Pins from before Rearrange
+    // only seed the first layout.
+    var layoutRaw by remember { mutableStateOf(activityPrefs.getString("homeLayout", null) ?: migratedHomeLayout(activityPrefs)) }
+    val layout = remember(layoutRaw) { HomeLayout.parse(layoutRaw) }
+    var rearranging by remember { mutableStateOf(false) }
+    val drag = remember { HomeDragState() }
+    // A past day's steps: the workout shows "No data" only when there were none either.
+    val stepsContext = androidx.compose.ui.platform.LocalContext.current
+    val health = remember { com.vasilisneo.trackstar.data.health.HealthConnectManager(stepsContext) }
+    var pastSteps by remember(selectedDate) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selectedDate, isPast) {
+        pastSteps = if (!isPast) null else if (health.isAvailable && health.hasStepsPermission()) health.steps(selectedDate) else 0
     }
     // Month shown in the Today pill while the week wheel moves (null = show "Today").
     var monthPill by remember { mutableStateOf<String?>(null) }
-    val workoutPinned = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("dashPinWorkout", false)
     var showWidgetGallery by remember { mutableStateOf(false) }
     val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || (showBookSession && !showBookWidget.value)
 
@@ -292,15 +236,10 @@ fun WorkoutScreen(
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Collapse progresses 0→1 over the first ~56dp of scroll (or instantly once past the first item).
     val thresholdPx = with(density) { 56.dp.toPx() }
-    // The empty-day layout is a scrolling Column, not the LazyColumn — the header follows whichever
-    // is on screen (only one is composed at a time; the Column's offset resets on day change).
-    val emptyDayScroll = androidx.compose.foundation.rememberScrollState()
-    LaunchedEffect(selectedDate) { emptyDayScroll.scrollTo(0) }
     val collapse by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf {
-            val list = if (listState.firstVisibleItemIndex > 0) 1f
-                else (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
-            maxOf(list, (emptyDayScroll.value / thresholdPx).coerceIn(0f, 1f))
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
         }
     }
     // Full header height (measured at rest) → the scroll content's top padding, so content scrolls
@@ -333,247 +272,275 @@ fun WorkoutScreen(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // No day-swipe on the content any more (it fought with taps on the cards) — weeks are paged by
     // swiping the day strip instead (CollapsingDayStrip).
+    val dayActivities = com.vasilisneo.trackstar.data.activity.ActivityStore.activitiesOn(selectedDate, allActivities)
+
+    /** Whether a widget shows on Home right now (added, and something to show for the day). */
+    fun isShown(w: HomeWidget): Boolean = when (w) {
+        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || pastSteps == 0)
+        HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
+        HomeWidget.Activity -> showActivityWidget.value
+        // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
+        HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
+            (rearranging || dayActivities.isNotEmpty())
+        HomeWidget.Slopes -> showSlopesWidget.value
+        HomeWidget.Hiking -> hikingVisible
+        HomeWidget.Book -> showBookSession && !isPast && showBookWidget.value
+        HomeWidget.Diet -> showDietWidget.value
+        // Not on Android yet.
+        HomeWidget.Cardio, HomeWidget.Weight -> false
+    }
+
+    fun remove(w: HomeWidget) = when (w) {
+        HomeWidget.Workout -> showWorkoutWidget.value = false
+        HomeWidget.Steps -> showStepsWidget.value = false
+        HomeWidget.Activity -> showActivityWidget.value = false
+        HomeWidget.Slopes -> showSlopesWidget.value = false
+        HomeWidget.Hiking -> showHikingWidget.value = false
+        HomeWidget.Book -> showBookWidget.value = false
+        HomeWidget.Diet -> showDietWidget.value = false
+        HomeWidget.Activities, HomeWidget.Cardio, HomeWidget.Weight -> Unit
+    }
+
+    // The day's workout — planned / completed / missed sessions, or the Plan session prompt.
+    val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (displaySessions.isEmpty()) {
+                if (isPast) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() }
+                else PlanSessionCard(
+                    lastWeek = viewModel.lastWeekSessions,
+                    weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+                    onPlan = onScheduleWorkout,
+                    onCopyLastWeek = { viewModel.copyLastWeekPlan() },
+                    onLongPress = openMenu,
+                )
+            } else displaySessions.forEach { display ->
+                when (display) {
+                    is SessionDisplay.Upcoming -> androidx.compose.runtime.key("session-${display.planned.id}") {
+                        // A session already in progress shows the in-progress card instead
+                        // (mirrors MyWorkoutView.inProgressCard on iOS).
+                        if (activeSession != null && activeSession.planSessionId == display.planned.id) {
+                            InProgressCard(session = activeSession, onResume = onResumeSession)
+                        } else {
+                            val sid = display.planned.id ?: ""
+                            SessionDashboardCard(
+                                session = display.planned,
+                                expanded = expandedSessionIds.contains(sid),
+                                onToggleExpand = {
+                                    if (expandedSessionIds.contains(sid)) expandedSessionIds.remove(sid)
+                                    else expandedSessionIds.add(sid)
+                                },
+                                comments = viewModel.exerciseComments,
+                                onCommentsTap = { commentingExercise = it },
+                                // Free tier: 3 logged sessions/week (FeatureGate). At the
+                                // cap, starting/quick-logging opens the paywall instead.
+                                onStart = {
+                                    if (!viewModel.canStartSession) paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.UnlimitedSessions
+                                    else onStartSession(selectedDate, sid.ifBlank { return@SessionDashboardCard })
+                                },
+                                onQuickLog = {
+                                    if (!viewModel.canStartSession) paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.UnlimitedSessions
+                                    else onQuickLog(selectedDate, sid.ifBlank { return@SessionDashboardCard })
+                                },
+                            )
+                        }
+                    }
+                    is SessionDisplay.Completed -> CompletedSessionCard(session = display.planned, completed = display.completed)
+                    is SessionDisplay.Missed -> {
+                        // If a session is already running for this planned day (e.g. started late
+                        // from the missed sheet), show the in-progress card instead.
+                        if (activeSession != null && activeSession.planSessionId == display.planned.id) {
+                            InProgressCard(session = activeSession, onResume = onResumeSession)
+                        } else {
+                            MissedSessionCard(session = display.planned, onClick = { missedSession = display.planned })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One widget's card; `half` when it sits beside another.
+    val widgetView: @Composable (w: HomeWidget, half: Boolean, openMenu: () -> Unit) -> Unit = { w, half, openMenu ->
+        when (w) {
+            HomeWidget.Workout -> workoutSection(openMenu)
+            HomeWidget.Steps ->
+                if (half) com.vasilisneo.trackstar.ui.screens.main.StepsHalfTile(date = selectedDate)
+                else com.vasilisneo.trackstar.ui.screens.main.DailyStepsCard(date = selectedDate)
+            HomeWidget.Activity -> com.vasilisneo.trackstar.ui.screens.main.activity.ActivityHomeCard(date = selectedDate,
+                onRecord = recordActivity, onGroups = { showGroups = true }, onLongPress = openMenu)
+            HomeWidget.Activities ->
+                if (dayActivities.isEmpty()) ActivitiesPlaceholder()
+                else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselCard(dayActivities, onOpen = { openedActivity = it })
+            HomeWidget.Slopes -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(
+                date = selectedDate, lastType = lastSlopeType(),
+                onRecord = { recordActivityType = lastSlopeType() },
+                // Resort and trail maps are paid — Free gets the upgrade screen.
+                onResorts = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showResorts = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
+                onGroups = { showGroups = true },
+                onLongPress = openMenu,
+            )
+            HomeWidget.Hiking -> com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(
+                date = selectedDate,
+                onRecord = { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike },
+                onTrails = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showTrails = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
+                onGroups = { showGroups = true },
+                onLongPress = openMenu,
+            )
+            HomeWidget.Book ->
+                if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
+                else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
+            HomeWidget.Diet -> DietDashboardCard(date = selectedDate)
+            HomeWidget.Cardio, HomeWidget.Weight -> Unit
+        }
+    }
+
+    // A widget on Home: long-press for Rearrange / Remove; while rearranging it wobbles and can be
+    // dragged onto another (above, below, or beside it).
+    val widgetCell: @Composable (w: HomeWidget, half: Boolean, seed: Int, modifier: Modifier) -> Unit = { w, half, seed, modifier ->
+        androidx.compose.runtime.DisposableEffect(w) { onDispose { drag.rects.remove(w) } }
+        if (rearranging) {
+            Box(modifier.homeCell(drag, w).homeJiggle(drag.dragging == null, seed)
+                .graphicsLayer { alpha = if (drag.dragging == w) 0.3f else 1f }) {
+                widgetView(w, half) {}
+                // Taps don't reach the card while rearranging.
+                Box(Modifier.matchParentSize().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null) {})
+                HomeDropIndicator(drag.hint?.takeIf { it.first == w }?.second, Modifier.matchParentSize())
+            }
+        } else {
+            com.vasilisneo.trackstar.ui.components.IosContextMenu(
+                actions = buildList {
+                    add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Rearrange", Icons.Filled.OpenWith, onClick = {
+                        rearranging = true
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    }))
+                    if (w != HomeWidget.Activities) add(com.vasilisneo.trackstar.ui.components.ContextMenuAction(
+                        "Remove from Home", Icons.Filled.RemoveCircleOutline, destructive = true, onClick = { remove(w) }))
+                },
+                modifier = modifier.homeCell(drag, w),
+                onClick = when (w) {
+                    HomeWidget.Activity -> recordActivity
+                    HomeWidget.Slopes -> { { recordActivityType = lastSlopeType() } }
+                    HomeWidget.Hiking -> { { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike } }
+                    HomeWidget.Book -> onBookSession
+                    HomeWidget.Diet -> onOpenDiet
+                    else -> { {} }
+                },
+            ) { openMenu -> widgetView(w, half, openMenu) }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         // Content — scrolls beneath the header (padded down by the header's full height).
         // No spinner while the week loads: like iOS, the widgets show straight away (the week is
         // painted from the Room cache first; booking cards shimmer until the refresh lands).
-        if (displaySessions.isEmpty()) {
-            // Scrolls once the widgets outgrow the screen (Activity / Slopes cards etc.).
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .haze(hazeState)
-                    .verticalScroll(emptyDayScroll)
-                    .padding(
-                        top = (if (headerHeightDp > 0.dp) headerHeightDp else 150.dp) + 4.dp + todaySpace,
-                        bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding(),
-                    ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Coach: their next session on this day (same look as an athlete's booking).
-                val coachNext = viewModel.coachNextSlot
-                if (isCoach && coachNext != null) {
+        // One list: the day's bookings, then the widgets in the order the user arranged them.
+        LazyColumn(
+            state = listState,
+            userScrollEnabled = drag.dragging == null,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = (if (headerHeightDp > 0.dp) headerHeightDp else 150.dp) + 4.dp + todaySpace,
+                // Clear the floating tab bar with a comfortable gap above it (matches the
+                // space iOS leaves below the last card).
+                bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding(),
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().haze(hazeState)
+                .homeDragContainer(drag)
+                .homeRearrangeGestures(drag, rearranging,
+                    onPickUp = {
+                        val w = drag.dragging
+                        drag.draggingHalf = layout.rows.firstOrNull { w in it }?.count(::isShown) == 2
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    },
+                    canPair = { d, t -> layout.canPair(d, t, ::isShown) },
+                    onDrop = { w, target, zone ->
+                        val updated = layout.move(w, target, zone, ::isShown)
+                        layoutRaw = updated.raw
+                        activityPrefs.edit().putString("homeLayout", updated.raw).apply()
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    })
+        ) {
+            item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
+            if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
+            // Coach: their next session on this day (same look as an athlete's booking).
+            val coachNext = viewModel.coachNextSlot
+            if (isCoach && coachNext != null) {
+                item(key = "coach-next-label") {
                     Text(if (selectedDate == today) "Your next session today" else "Your next session",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    Box(modifier = Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f))
+                }
+                item(key = "coach-next") {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
                         BookedSessionCard(coachNext, detail = coachSessionDetail(coachNext), loading = !viewModel.bookingsLoaded)
                     }
                 }
-                // Booked coaching sessions still show on an otherwise-empty day.
-                val booked = viewModel.bookingsForCurrentDay
-                if (booked.isNotEmpty()) {
+            }
+            // Booked coaching sessions for the selected day (above the widgets, like iOS).
+            val booked = viewModel.bookingsForCurrentDay
+            if (booked.isNotEmpty()) {
+                item {
                     Text(
                         (if (selectedDate == today) "Today's booked session" else "Booked session") + if (booked.size == 1) "" else "s",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f)
                     )
-                    booked.forEach {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) { BookedSessionCard(it, loading = !viewModel.bookingsLoaded) }
-                    }
                 }
-                if (isPast) {
-                    // Past day: show steps if there were any, otherwise a "no data" state. No planning.
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val health = androidx.compose.runtime.remember { com.vasilisneo.trackstar.data.health.HealthConnectManager(ctx) }
-                    var steps by androidx.compose.runtime.remember(selectedDate) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
-                    androidx.compose.runtime.LaunchedEffect(selectedDate) {
-                        steps = if (health.isAvailable && health.hasStepsPermission()) health.steps(selectedDate) else 0
+                items(booked, key = { "booked-${it.id}" }) { BookedSessionCard(it, loading = !viewModel.bookingsLoaded) }
+            }
+            // The widgets: one full width, or two side by side (a partner that isn't showing leaves
+            // the other full width).
+            layout.rows.forEachIndexed { index, row ->
+                val shown = row.filter(::isShown)
+                if (shown.size == 2) item(key = "row-${shown[0].key}-${shown[1].key}") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        shown.forEachIndexed { i, w -> widgetCell(w, true, index * 2 + i, Modifier.weight(1f)) }
                     }
-                    when (val s = steps) {
-                        null -> Unit // loading — avoid flashing "no data"
-                        else -> if (s > 0) {
-                            com.vasilisneo.trackstar.ui.screens.main.DailyStepsCard(
-                                date = selectedDate, modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        } else {
-                            Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() }
-                        }
-                    }
-                } else {
-                    // Today / future empty day: Plan is a half tile beside Copy-last-week when there's
-                    // something to copy, otherwise full width.
-                    if (showWorkoutWidget.value) {
-                        com.vasilisneo.trackstar.ui.components.IosContextMenu(
-                            actions = widgetMenuActions(workoutPinned.value, { workoutPinned.value = !workoutPinned.value }, { showWorkoutWidget.value = false }),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        ) { openMenu ->
-                            PlanSessionCard(
-                                lastWeek = viewModel.lastWeekSessions,
-                                weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
-                                onPlan = onScheduleWorkout,
-                                onCopyLastWeek = { viewModel.copyLastWeekPlan() },
-                                onLongPress = openMenu,
-                            )
-                        }
-                    }
-                    movementRow(Modifier.padding(horizontal = 16.dp), true)
-                    if (showSlopesWidget.value) slopesCard(Modifier.padding(horizontal = 16.dp))
-                    if (hikingVisible) hikingCard(Modifier.padding(horizontal = 16.dp))
-                    val dayActivities = com.vasilisneo.trackstar.data.activity.ActivityStore.activitiesOn(selectedDate, allActivities)
-                    if ((showActivityWidget.value || showSlopesWidget.value || hikingVisible) && dayActivities.isNotEmpty()) {
-                        com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselCard(
-                            dayActivities, onOpen = { openedActivity = it }, modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    // Same long-press menu (Pin / Remove from Home) as on days with a workout.
-                    if (showBookSession && showBookWidget.value) {
-                        PinnableCard(pinned = bookPinned.value, onTogglePin = { bookPinned.value = !bookPinned.value },
-                            onClick = onBookSession, onRemove = { showBookWidget.value = false },
-                            modifier = Modifier.padding(horizontal = 16.dp)) {
-                            BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
-                        }
-                    }
-                    if (showDietWidget.value) {
-                        PinnableCard(pinned = dietPinned.value, onTogglePin = { dietPinned.value = !dietPinned.value },
-                            onClick = onOpenDiet, onRemove = { showDietWidget.value = false },
-                            modifier = Modifier.padding(horizontal = 16.dp)) {
-                            DietDashboardCard(date = selectedDate)
-                        }
-                    }
-                    if (hasHiddenWidgets) {
-                        AddWidgetButton(onClick = { showWidgetGallery = true }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
-                    }
+                } else if (shown.size == 1) item(key = "row-${shown[0].key}") {
+                    widgetCell(shown[0], false, index * 2, Modifier)
                 }
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp, end = 16.dp,
-                    top = (if (headerHeightDp > 0.dp) headerHeightDp else 150.dp) + 4.dp + todaySpace,
-                    // Clear the floating tab bar with a comfortable gap above it (matches the
-                    // space iOS leaves below the last card).
-                    bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize().haze(hazeState)
-            ) {
-                    item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
-                    // The day's sessions — called first when the workout widget is pinned, otherwise
-                    // between the pinned and unpinned cards.
-                    val workoutItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-                        displaySessions.forEach { display ->
-                            when (display) {
-                                is SessionDisplay.Upcoming -> {
-                                    // If a session is already in progress for this planned session,
-                                    // show the in-progress card instead of the Start/plan cards
-                                    // (mirrors MyWorkoutView.inProgressCard on iOS).
-                                    if (activeSession != null && activeSession.planSessionId == display.planned.id) {
-                                        item {
-                                            InProgressCard(session = activeSession, onResume = onResumeSession)
-                                        }
-                                    } else {
-                                        item(key = "session-${display.planned.id}") {
-                                            val sid = display.planned.id ?: ""
-                                            SessionDashboardCard(
-                                                session = display.planned,
-                                                expanded = expandedSessionIds.contains(sid),
-                                                onToggleExpand = {
-                                                    if (expandedSessionIds.contains(sid)) expandedSessionIds.remove(sid)
-                                                    else expandedSessionIds.add(sid)
-                                                },
-                                                comments = viewModel.exerciseComments,
-                                                onCommentsTap = { commentingExercise = it },
-                                                // Free tier: 3 logged sessions/week (FeatureGate). At the
-                                                // cap, starting/quick-logging opens the paywall instead.
-                                                onStart = {
-                                                    if (!viewModel.canStartSession) paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.UnlimitedSessions
-                                                    else onStartSession(selectedDate, sid.ifBlank { return@SessionDashboardCard })
-                                                },
-                                                onQuickLog = {
-                                                    if (!viewModel.canStartSession) paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.UnlimitedSessions
-                                                    else onQuickLog(selectedDate, sid.ifBlank { return@SessionDashboardCard })
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                                is SessionDisplay.Completed -> item {
-                                    CompletedSessionCard(session = display.planned, completed = display.completed)
-                                }
-                                is SessionDisplay.Missed -> item {
-                                    // If a session is already running for this planned day (e.g. started
-                                    // late from the missed sheet), show the in-progress card instead —
-                                    // matching the Upcoming branch and iOS's MyWorkoutView.
-                                    if (activeSession != null && activeSession.planSessionId == display.planned.id) {
-                                        InProgressCard(session = activeSession, onResume = onResumeSession)
-                                    } else {
-                                        MissedSessionCard(session = display.planned, onClick = { missedSession = display.planned })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (showWorkoutWidget.value && workoutPinned.value) workoutItems()
-                    // Pinned cards sit above the workout (long-press to pin/unpin).
-                    if (stepsPinned.value && showStepsWidget.value) item {
-                        PinnableCard(pinned = true, onTogglePin = { stepsPinned.value = false }, onRemove = { showStepsWidget.value = false }) {
-                            com.vasilisneo.trackstar.ui.screens.main.DailyStepsCard(date = selectedDate)
-                        }
-                    }
-                    if (bookPinned.value && showBookSession && !isPast && showBookWidget.value) item {
-                        PinnableCard(pinned = true, onTogglePin = { bookPinned.value = false }, onClick = onBookSession, onRemove = { showBookWidget.value = false }) {
-                            BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
-                        }
-                    }
-                    if (dietPinned.value && showDietWidget.value) item {
-                        PinnableCard(pinned = true, onTogglePin = { dietPinned.value = false }, onClick = onOpenDiet, onRemove = { showDietWidget.value = false }) {
-                            DietDashboardCard(date = selectedDate)
-                        }
-                    }
-                    // Coach: their next session on this day (same look as an athlete's booking).
-                    val coachNext = viewModel.coachNextSlot
-                    if (isCoach && coachNext != null) {
-                        item(key = "coach-next-label") {
-                            Text(if (selectedDate == today) "Your next session today" else "Your next session",
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f))
-                        }
-                        item(key = "coach-next") {
-                            Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
-                                BookedSessionCard(coachNext, detail = coachSessionDetail(coachNext), loading = !viewModel.bookingsLoaded)
-                            }
-                        }
-                    }
-                    // Booked coaching sessions for the selected day (above the workout, like iOS).
-                    val booked = viewModel.bookingsForCurrentDay
-                    if (booked.isNotEmpty()) {
-                        item {
-                            Text(
-                                (if (selectedDate == today) "Today's booked session" else "Booked session") + if (booked.size == 1) "" else "s",
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f)
-                            )
-                        }
-                        items(booked, key = { "booked-${it.id}" }) { BookedSessionCard(it, loading = !viewModel.bookingsLoaded) }
-                    }
-                    if (showWorkoutWidget.value && !workoutPinned.value) workoutItems()
-                    // Apple Health steps for the selected day, below the workout (matches iOS).
-                    // Unpinned cards sit below the workout (default).
-                    if ((!stepsPinned.value && showStepsWidget.value) || showActivityWidget.value) item(key = "movement") {
-                        movementRow(Modifier, !stepsPinned.value)
-                    }
-                    if (showSlopesWidget.value) item(key = "slopes-card") { slopesCard(Modifier) }
-                    if (hikingVisible) item(key = "hiking-card") { hikingCard(Modifier) }
-                    val dayActivities = com.vasilisneo.trackstar.data.activity.ActivityStore.activitiesOn(selectedDate, allActivities)
-                    if ((showActivityWidget.value || showSlopesWidget.value || hikingVisible) && dayActivities.isNotEmpty()) item(key = "activity-carousel") {
-                        com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselCard(dayActivities, onOpen = { openedActivity = it })
-                    }
-                    if (showBookSession && !isPast && !bookPinned.value && showBookWidget.value) item {
-                        PinnableCard(pinned = false, onTogglePin = { bookPinned.value = true }, onClick = onBookSession, onRemove = { showBookWidget.value = false }) {
-                            BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
-                        }
-                    }
-                    if (!dietPinned.value && showDietWidget.value) item {
-                        PinnableCard(pinned = false, onTogglePin = { dietPinned.value = true }, onClick = onOpenDiet, onRemove = { showDietWidget.value = false }) {
-                            DietDashboardCard(date = selectedDate)
-                        }
-                    }
-                    // Add widget — after the last card, styled like one (mirrors iOS).
-                    if (hasHiddenWidgets) item(key = "add-widget") {
-                        Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-                            AddWidgetButton(onClick = { showWidgetGallery = true })
-                        }
-                    }
+            // Add widget — after the last card, styled like one (mirrors iOS).
+            if (hasHiddenWidgets && !rearranging) item(key = "add-widget") {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                    AddWidgetButton(onClick = { showWidgetGallery = true })
                 }
             }
+        }
+
+        // The widget being dragged follows the finger (the one in the list fades meanwhile).
+        val dragged = drag.dragging
+        if (dragged != null && drag.size.width > 0f) {
+            Box(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset((drag.finger.x - drag.grab.x).toInt(), (drag.finger.y - drag.grab.y).toInt()) }
+                    .size(with(density) { drag.size.width.toDp() }, with(density) { drag.size.height.toDp() })
+                    .graphicsLayer {
+                        scaleX = 1.04f; scaleY = 1.04f; alpha = 0.95f
+                        shadowElevation = 24.dp.toPx(); shape = RoundedCornerShape(20.dp)
+                    }
+            ) { widgetView(dragged, drag.draggingHalf) {} }
+        }
+        // Near the top or bottom while dragging, the page scrolls.
+        LaunchedEffect(dragged) {
+            if (dragged == null) return@LaunchedEffect
+            val edge = with(density) { 90.dp.toPx() }
+            while (drag.dragging != null) {
+                val h = listState.layoutInfo.viewportSize.height
+                val y = drag.finger.y
+                val step = when {
+                    y < headerHeightPx + edge -> -18f
+                    y > h - edge -> 18f
+                    else -> 0f
+                }
+                if (step != 0f) {
+                    listState.scrollBy(step)
+                    drag.hint = drag.zoneAt(drag.finger) { d, t -> layout.canPair(d, t, ::isShown) }
+                }
+                kotlinx.coroutines.delay(16)
+            }
+        }
 
         // Fixed header overlay: avatar row + collapsing day strip. Its background fades in on
         // scroll so content passing beneath it is hidden — but as a vertical gradient that stays
@@ -616,7 +583,13 @@ fun WorkoutScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 // Booking now lives in the dashboard "Book a session" card (matches iOS, which
                 // dropped the nav-bar book button).
-                Box(
+                if (rearranging) {
+                    Box(
+                        modifier = Modifier.height(44.dp).clip(CircleShape).background(TrackstarAccent)
+                            .clickable { rearranging = false; drag.end() }.padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                } else Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
@@ -1230,28 +1203,39 @@ private fun DietDashboardCard(
     }
 }
 
-// Wraps a dashboard card so a long-press opens a Pin/Unpin menu (mirrors iOS's contextMenu on the
-// steps and book cards). Tapping runs onClick; the whole thing is ripple-free.
+// Half width "Book session" (beside another widget): the next free slot, or the prompt.
 @Composable
-private fun PinnableCard(
-    pinned: Boolean,
-    onTogglePin: () -> Unit,
-    onClick: () -> Unit = {},
-    onRemove: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    com.vasilisneo.trackstar.ui.components.IosContextMenu(
-        actions = widgetMenuActions(pinned, onTogglePin, onRemove),
-        modifier = modifier,
-        onClick = onClick,
-    ) { content() }
+private fun BookHalfTile(slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>, loading: Boolean) {
+    Box(Modifier.fillMaxWidth().height(164.dp).loadingShimmer(loading)) {
+        HalfTile(Icons.Filled.EventAvailable, "Book session",
+            slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach."))
+    }
 }
 
-// Pin/Unpin + Remove from Home, as an iOS-style context menu.
-private fun widgetMenuActions(pinned: Boolean, onTogglePin: () -> Unit, onRemove: (() -> Unit)?) = buildList {
-    add(com.vasilisneo.trackstar.ui.components.ContextMenuAction(if (pinned) "Unpin" else "Pin to top", Icons.Filled.PushPin, onClick = onTogglePin))
-    if (onRemove != null) add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Remove from Home", Icons.Filled.RemoveCircleOutline, destructive = true, onClick = onRemove))
+// The day's activities card while rearranging on a day without any, so it can still be moved.
+@Composable
+private fun ActivitiesPlaceholder() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        modifier = Modifier.fillMaxWidth().height(72.dp)
+            .border(1.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp)),
+    ) {
+        Icon(Icons.Filled.ViewCarousel, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+        Text("The day's activities show here", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.55f))
+    }
+}
+
+/** Before Rearrange existed: the pinned widgets on top, then the usual order. */
+private fun migratedHomeLayout(prefs: android.content.SharedPreferences): String {
+    val order = buildList {
+        if (prefs.getBoolean("dashPinWorkout", false)) add(listOf(HomeWidget.Workout))
+        if (prefs.getBoolean("dashPinSteps", false)) addAll(listOf(listOf(HomeWidget.Steps, HomeWidget.Activity), listOf(HomeWidget.Slopes),
+            listOf(HomeWidget.Hiking), listOf(HomeWidget.Cardio), listOf(HomeWidget.Activities)))
+        if (prefs.getBoolean("dashPinBook", false)) add(listOf(HomeWidget.Book))
+        if (prefs.getBoolean("dashPinDiet", false)) add(listOf(HomeWidget.Diet))
+    }
+    return if (order.isEmpty()) "" else HomeLayout.normalized(order + HomeLayout.defaultRows).raw
 }
 
 private data class AddableWidget(val id: String, val onAdd: () -> Unit)
