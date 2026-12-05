@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SkipNext
@@ -80,6 +81,10 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
     val totalSets = exercises.sumOf { it.sets.size }
     val completedSets = exercises.sumOf { ex -> ex.sets.count { it.actualPerformance != null } }
     val duration = session.durationSeconds ?: session.sessionData?.durationSeconds ?: 0
+    // My own workouts (History) can be posted to a community; a coach viewing an athlete's can't.
+    val shareable = remember(session) { if (onDelete != null) com.vasilisneo.trackstar.ui.screens.main.community.shareableWorkout(session) else null }
+    var posting by remember { mutableStateOf(false) }
+    val communityGate = remember { com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesGate() }
 
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         Column(
@@ -103,6 +108,16 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
                 ReportStatCard("Exercises", "${exercises.size}", Modifier.weight(1f))
             }
 
+            if (shareable != null) {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill)
+                        .clickable { communityGate.require { posting = true } }.padding(vertical = 15.dp)) {
+                    Icon(Icons.Filled.Public, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Post to a community", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
+
             // Exercise breakdown
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 units.forEach { unit ->
@@ -113,6 +128,9 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
                 }
             }
         }
+
+        if (posting && shareable != null) com.vasilisneo.trackstar.ui.screens.main.community.PostComposerSheet(null, shareable, communityGate) { posting = false }
+        com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesHost(communityGate)
 
         // Close button
         Box(modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 16.dp)) {

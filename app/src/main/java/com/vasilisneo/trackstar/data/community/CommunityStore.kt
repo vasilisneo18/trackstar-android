@@ -88,6 +88,19 @@ object CommunityStore {
         data object MyPosts : Route
     }
 
+    /** The invite token in a community link or QR, if it is one: trackstar://community/{token} or
+     *  https://trackstar.fitness/community.html?token={token}. */
+    fun token(link: String): String? {
+        val uri = runCatching { Uri.parse(link.trim()) }.getOrNull() ?: return null
+        if (uri.scheme.equals("trackstar", true) && uri.host.equals("community", true)) {
+            return uri.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() }
+        }
+        if (uri.host?.lowercase()?.endsWith("trackstar.fitness") == true && (uri.path ?: "").startsWith("/community")) {
+            return uri.getQueryParameter("token")?.takeIf { it.isNotBlank() }
+        }
+        return null
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences("trackstar_prefs", Context.MODE_PRIVATE)

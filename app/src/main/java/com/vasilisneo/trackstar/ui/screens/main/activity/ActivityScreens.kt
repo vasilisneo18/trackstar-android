@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Snowboarding
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -709,6 +710,10 @@ fun ActivityDetailContent(
     var confirmDelete by remember { mutableStateOf(false) }
     // Drawing the share image (the share button shows a loading circle meanwhile).
     var preparingShare by remember { mutableStateOf(false) }
+    // Share → post it to a community, or the image.
+    var shareChoice by remember { mutableStateOf(false) }
+    var posting by remember { mutableStateOf(false) }
+    val communityGate = remember { com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesGate() }
     // Steps from Health Connect during a run / walk / hike (null until loaded, or when there are none).
     var steps by remember { mutableStateOf<Int?>(null) }
     var googleMap by remember { mutableStateOf<com.google.android.gms.maps.GoogleMap?>(null) }
@@ -762,6 +767,9 @@ fun ActivityDetailContent(
             }
         }
     }
+    if (posting) com.vasilisneo.trackstar.ui.screens.main.community.PostComposerSheet(null,
+        com.vasilisneo.trackstar.ui.screens.main.community.shareableActivity(activity), communityGate) { posting = false }
+    com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesHost(communityGate)
     val camera = rememberCameraPositionState()
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         LazyColumn(
@@ -872,11 +880,23 @@ fun ActivityDetailContent(
             if (isNew) RoundButton(Icons.Filled.DeleteOutline, tr("Discard")) { onDiscard?.invoke() }
             else RoundButton(Icons.Filled.ExpandMore, tr("Close")) { onClose?.invoke() }
             Spacer(Modifier.weight(1f))
+            // One Share button: post it to a community (saved activities), or share the picture.
             // The icon swaps for a loading circle while the image is drawn.
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = share),
-                contentAlignment = Alignment.Center) {
-                if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
-                else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
+            Box {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { if (isNew) share() else shareChoice = true },
+                    contentAlignment = Alignment.Center) {
+                    if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
+                    else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                androidx.compose.material3.DropdownMenu(expanded = shareChoice, onDismissRequest = { shareChoice = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Post to a community") },
+                        leadingIcon = { Icon(Icons.Filled.Public, null) },
+                        onClick = { shareChoice = false; communityGate.require { posting = true } })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Share as image") },
+                        leadingIcon = { Icon(Icons.Filled.IosShare, null) },
+                        onClick = { shareChoice = false; share() })
+                }
             }
         }
         if (isNew) {

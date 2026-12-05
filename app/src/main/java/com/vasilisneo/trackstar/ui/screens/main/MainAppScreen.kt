@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +94,7 @@ private data class MainTab(
 private val MainTabs = listOf(
     // Slimmer glyphs, closer to iOS's tab bar (house.fill / chart.bar.fill / person.3).
     MainTab("workout", "Home", icon = Icons.Filled.Home, iconSize = 26.dp),
+    MainTab("community", "Community", icon = Icons.Filled.Public, iconSize = 25.dp),
     MainTab("stats", "Stats", icon = Icons.Filled.BarChart, iconSize = 25.dp),
     MainTab("myteam", "MyTeam", icon = Icons.Outlined.Groups, iconSize = 28.dp),
 )
@@ -123,6 +125,7 @@ fun MainAppScreen(
     onOpenDiet: () -> Unit = {},
 ) {
     val tabNavController = rememberNavController()
+    val tabContext = androidx.compose.ui.platform.LocalContext.current
     val tabBarHaze = remember { dev.chrisbanes.haze.HazeState() }
 
     // MyTeam tab is shown whenever the plan is Gold, matching iOS (MainAppCoordinator.buildTabs
@@ -187,6 +190,18 @@ fun MainAppScreen(
         showActiveFull = true
     }
 
+    // A tapped community push or link: show the Community tab, which opens what it points at.
+    val communityRoute by com.vasilisneo.trackstar.data.community.CommunityStore.pendingRoute.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(communityRoute) {
+        if (communityRoute != null && tabNavController.currentDestination?.route != "community") {
+            tabNavController.navigate("community") {
+                popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = tabNavController,
@@ -209,6 +224,15 @@ fun MainAppScreen(
                     onUpgrade = onOpenSubscription,
                     onOpenDiet = onOpenDiet,
                 )
+            }
+            composable("community") {
+                // Between Workout and Stats, like iOS. Pushes its own community / post pages.
+                val initials = remember {
+                    val store = com.vasilisneo.trackstar.data.auth.TokenStore(tabContext)
+                    com.vasilisneo.trackstar.ui.components.initialsFrom(
+                        listOfNotNull(store.firstName?.ifBlank { null }, store.lastName?.ifBlank { null }).joinToString(" ").ifBlank { null })
+                }
+                com.vasilisneo.trackstar.ui.screens.main.community.CommunityTab(userInitials = initials, onProfileClick = onProfileClick)
             }
             composable("stats") {
                 com.vasilisneo.trackstar.ui.screens.main.stats.StatsScreen(
@@ -257,7 +281,7 @@ fun MainAppScreen(
                 ActiveSessionMiniBar(viewModel = session, onExpand = { showActiveFull = true })
                 FloatingTabBar(tabNavController = tabNavController, tabs = visibleTabs, hazeState = tabBarHaze)
             }
-        } else {
+        } else if (!com.vasilisneo.trackstar.ui.screens.main.community.CommunityChrome.hideTabBar.value) {
             FloatingTabBar(
                 tabNavController = tabNavController,
                 tabs = visibleTabs,

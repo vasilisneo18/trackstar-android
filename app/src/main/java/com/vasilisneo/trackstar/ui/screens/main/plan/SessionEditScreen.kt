@@ -737,7 +737,7 @@ private fun setSessionLabel(set: ExerciseSet): String {
 }
 
 // "1 minute 30 sec" → "1m 30s", "45 sec" → "45s", "2 hour 5 minute" → "2h 5m".
-private fun compactDuration(text: String): String {
+internal fun compactDuration(text: String): String {
     fun grab(unit: String) = Regex("(\\d+)\\s*$unit").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     val h = grab("hour"); val m = grab("minute"); val s = grab("sec")
     return buildList {

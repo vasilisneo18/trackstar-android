@@ -1,5 +1,6 @@
 package com.vasilisneo.trackstar
 
+import androidx.compose.runtime.collectAsState
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleInviteIntent(intent)
         handleGroupIntent(intent)
+        handleCommunityIntent(intent)
         handleBookingIntent(intent)
         maybeRequestNotificationPermission()
         // Apply the saved Appearance theme before the first frame so there's no midnight→theme flash.
@@ -727,6 +729,20 @@ class MainActivity : ComponentActivity() {
                         com.vasilisneo.trackstar.ui.screens.main.activity.GroupDetailDialog(g.id, g.name, onClose = { openedGroup.value = null })
                     }
 
+                    // Community link (trackstar://community/{token} or the trackstar.fitness page).
+                    val communityInvite = com.vasilisneo.trackstar.data.community.CommunityStore.pendingInvite.collectAsState().value
+                    communityInvite?.let { token ->
+                        com.vasilisneo.trackstar.ui.screens.main.community.JoinCommunityConfirmSheet(
+                            token = token,
+                            onJoined = { c ->
+                                com.vasilisneo.trackstar.data.community.CommunityStore.pendingInvite.value = null
+                                com.vasilisneo.trackstar.data.community.CommunityStore.pendingRoute.value =
+                                    com.vasilisneo.trackstar.data.community.CommunityStore.Route.Community(c.id)
+                            },
+                            onCancel = { com.vasilisneo.trackstar.data.community.CommunityStore.pendingInvite.value = null },
+                        )
+                    }
+
                     // Tapped booking notification: cancelled -> detail popup (the slot is gone, so
                     // there's nothing to navigate to); spot_open -> athlete's booking screen;
                     // booked/withdrawn -> coach's availability screen.
@@ -755,6 +771,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleInviteIntent(intent)
         handleGroupIntent(intent)
+        handleCommunityIntent(intent)
         handleBookingIntent(intent)
     }
 
@@ -780,6 +797,26 @@ class MainActivity : ComponentActivity() {
         val invite = intent?.data?.let(::parseInviteUri) ?: return
         if (!TokenStore(this).isLoggedIn) return
         pendingInvite.value = invite
+    }
+
+    // A community invite link (join sheet) or a tapped community notification (opens the post, the
+    // community, someone's profile or My page in the Community tab). Logged-in users only.
+    private fun handleCommunityIntent(intent: android.content.Intent?) {
+        if (!TokenStore(this).isLoggedIn) return
+        val store = com.vasilisneo.trackstar.data.community.CommunityStore
+        intent?.data?.toString()?.let(store::token)?.let { store.pendingInvite.value = it; return }
+        if (intent?.getStringExtra("type") != "community") return
+        val kind = intent.getStringExtra("kind")
+        val userId = intent.getStringExtra("userId")
+        val postId = intent.getStringExtra("postId")
+        val communityId = intent.getStringExtra("communityId")
+        store.pendingRoute.value = when {
+            kind == "follow_request" -> com.vasilisneo.trackstar.data.community.CommunityStore.Route.MyPosts
+            kind == "follow" && userId != null -> com.vasilisneo.trackstar.data.community.CommunityStore.Route.Person(userId)
+            postId != null -> com.vasilisneo.trackstar.data.community.CommunityStore.Route.Post(postId)
+            communityId != null -> com.vasilisneo.trackstar.data.community.CommunityStore.Route.Community(communityId)
+            else -> null
+        }
     }
 
     // Stages an activity-group link for the join sheet (logged-in users only, like coach invites).
