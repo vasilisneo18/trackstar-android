@@ -763,6 +763,8 @@ class MainActivity : ComponentActivity() {
                             else -> androidx.compose.runtime.LaunchedEffect(tap) { pendingBooking.value = null }
                         }
                     }
+                    // "Trackstar" in the plan's colour as the app opens (cold start only).
+                    if (savedInstanceState == null) com.vasilisneo.trackstar.ui.components.LaunchSplash()
                   }
                 }
             }

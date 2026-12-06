@@ -1,0 +1,9 @@
+<resources>
+    <!-- Android 12+ draws a system splash with the app icon; keep it to the plain dark background, and
+         LaunchSplash draws "Trackstar" in the plan's colour over the app (like iOS). -->
+    <style name="Theme.Trackstar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/trackstar_background</item>
+        <item name="android:windowSplashScreenBackground">@color/trackstar_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+    </style>
+</resources>

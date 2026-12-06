@@ -71,10 +71,16 @@ object BillingManager {
     var isConfigured: Boolean = false
         private set
 
+    /** The plan seen last time, so the launch splash has its colour before RevenueCat answers. */
+    private var prefs: android.content.SharedPreferences? = null
+    val lastKnownPlan: AppPlan
+        get() = prefs?.getString("lastKnownPlan", null)?.let { raw -> AppPlan.entries.firstOrNull { it.name == raw } } ?: AppPlan.FREE
+
     // Call once from Application.onCreate. Fail-safe: if the RevenueCat SDK can't initialize (bad
     // config, or a non-device runtime like a JVM/Robolectric test), leave isConfigured=false and
     // degrade to the free tier rather than crashing app launch.
     fun configure(context: Context, apiKey: String) {
+        prefs = context.applicationContext.getSharedPreferences("trackstar_prefs", Context.MODE_PRIVATE)
         if (isConfigured || apiKey.isBlank()) return
         val configured = runCatching {
             Purchases.logLevel = LogLevel.ERROR
@@ -106,6 +112,7 @@ object BillingManager {
 
     // On sign-out, detach so the next user starts anonymous.
     fun logOut() {
+        prefs?.edit()?.remove("lastKnownPlan")?.apply()
         if (!isConfigured) return
         scope.launch {
             runCatching { Purchases.sharedInstance.awaitLogOut() }
@@ -135,6 +142,7 @@ object BillingManager {
     private fun applyCustomerInfo(info: CustomerInfo) {
         val plan = planFrom(info)
         _currentPlan.value = plan
+        prefs?.edit()?.putString("lastKnownPlan", plan.name)?.apply()
         _managementUrl.value = info.managementURL?.toString()
         _currentPlanExpiry.value = plan.entitlementId?.let { info.getExpirationDateForEntitlement(it) }
     }
