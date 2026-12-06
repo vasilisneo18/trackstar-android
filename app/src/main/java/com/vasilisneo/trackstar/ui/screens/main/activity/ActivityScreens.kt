@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownhillSkiing
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hiking
@@ -123,6 +124,7 @@ import com.vasilisneo.trackstar.data.activity.speedKmh
 import com.vasilisneo.trackstar.data.api.RecordedActivity
 import com.vasilisneo.trackstar.data.health.HealthConnectManager
 import com.vasilisneo.trackstar.ui.i18n.Text
+import androidx.compose.material3.Text as RawText
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
@@ -814,6 +816,7 @@ fun ActivityDetailContent(
     // Cardio: the distance as corrected here (the step counter only estimates it).
     var shown by remember(activity.clientId) { mutableStateOf(activity) }
     var adjustingDistance by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(activity.clientId) {
         if (indoor) return@LaunchedEffect
@@ -849,16 +852,16 @@ fun ActivityDetailContent(
             scope.launch {
                 runCatching {
                     val map = ActivityShare.mapSnapshot(googleMap, activity)
-                    val image = ActivityShare.image(context, activity, map, iconPainter, steps,
+                    val image = ActivityShare.image(context, shown, map, iconPainter, steps,
                         com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.value)
-                    ActivityShare.debugImageSink?.invoke(image) ?: ActivityShare.present(context, image, activity.displayTitle)
+                    ActivityShare.debugImageSink?.invoke(image) ?: ActivityShare.present(context, image, shown.displayTitle)
                 }
                 preparingShare = false
             }
         }
     }
     if (posting) com.vasilisneo.trackstar.ui.screens.main.community.PostComposerSheet(null,
-        com.vasilisneo.trackstar.ui.screens.main.community.shareableActivity(activity), communityGate) { posting = false }
+        com.vasilisneo.trackstar.ui.screens.main.community.shareableActivity(shown), communityGate) { posting = false }
     com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesHost(communityGate)
     val camera = rememberCameraPositionState()
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
@@ -909,10 +912,18 @@ fun ActivityDetailContent(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Tap the name (saved activities) to rename it.
+                    val canRename = !isNew && onDelete != null
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (canRename) Modifier.clip(RoundedCornerShape(8.dp)).clickable { renaming = true } else Modifier) {
                         Icon(activity.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(activity.displayTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        RawText(shown.displayTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            modifier = Modifier.weight(1f, fill = false))
+                        if (canRename) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Filled.Edit, tr("Rename"), tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(17.dp))
+                        }
                     }
                     Text(ActivityFormat.dayAndTimes(activity), fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
                 }
@@ -1063,6 +1074,38 @@ fun ActivityDetailContent(
                     }) { Text("Save", color = if (km != null) TrackstarAccent else Color.White.copy(alpha = 0.3f)) }
                 },
                 dismissButton = { TextButton(onClick = { adjustingDistance = false }) { Text("Cancel", color = Color.White) } },
+            )
+        }
+        if (renaming) {
+            var draft by remember { mutableStateOf(shown.displayTitle) }
+            // A blank name (or the default one) goes back to the default ("Morning Run"…).
+            fun save() {
+                renaming = false
+                val trimmed = draft.trim().take(80)
+                val title = trimmed.takeUnless {
+                    it.isEmpty() || it == ActivityFormat.defaultTitle(shown.activityType, shown.startedAt, shown.isIndoor)
+                }
+                ActivityStore.rename(shown, title)?.let { shown = it }
+            }
+            AlertDialog(
+                onDismissRequest = { renaming = false },
+                containerColor = Color(0xFF1A1A26),
+                title = { Text("Rename activity", color = Color.White) },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draft, onValueChange = { draft = it }, singleLine = true,
+                        label = { Text("Name") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedBorderColor = TrackstarAccent, cursorColor = TrackstarAccent),
+                    )
+                },
+                confirmButton = { TextButton(onClick = { save() }) { Text("Save", color = TrackstarAccent) } },
+                dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel", color = Color.White) } },
             )
         }
         if (confirmDelete) {

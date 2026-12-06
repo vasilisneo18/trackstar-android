@@ -117,6 +117,15 @@ object ActivityStore {
         return updated
     }
 
+    /** A new name (null = back to the default "Morning Run"…); saved and uploaded straight away. */
+    fun rename(activity: RecordedActivity, title: String?): RecordedActivity? {
+        val current = _activities.value.firstOrNull { it.clientId == activity.clientId } ?: activity
+        if (current.title == title) return null
+        val updated = current.copy(title = title)
+        save(updated)
+        return updated
+    }
+
     fun delete(activity: RecordedActivity) {
         scope.launch {
             mutex.withLock {
