@@ -7,6 +7,7 @@ package com.vasilisneo.trackstar.ui.screens.main.activity
 // it) and the full-screen piste map. Mirrors iOS's ActivityViews.swift (SlopesCard) and
 // ResortsView.swift.
 
+import com.vasilisneo.trackstar.ui.components.RecordTileIntro
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
@@ -174,8 +175,12 @@ fun DifficultyDot(difficulty: String, convention: String?, size: Dp = 10.dp) {
  *  and Ski resorts buttons stacked on the right. Tap to record. */
 @Composable
 fun SlopesHomeCard(date: LocalDate, lastType: ActivityType, onRecord: () -> Unit, onResorts: () -> Unit,
-                   onGroups: (() -> Unit)? = null, modifier: Modifier = Modifier, onLongPress: (() -> Unit)? = null) {
+                   onGroups: (() -> Unit)? = null, modifier: Modifier = Modifier, onLongPress: (() -> Unit)? = null,
+                   preview: Boolean = false) {
     val all by ActivityStore.activities.collectAsState()
+    val loaded by ActivityStore.hasLoaded.collectAsState()
+    // In Add widget only, before the first ski or snowboard day.
+    val intro = preview && loaded && all.none { it.activityType.isSlope }
     val (_, runs, vertical) = ActivityStore.slopeSeason(date, all)
     val center = all.firstOrNull { it.activityType.isSlope }?.coordinates?.firstOrNull()
     Box(
@@ -196,12 +201,15 @@ fun SlopesHomeCard(date: LocalDate, lastType: ActivityType, onRecord: () -> Unit
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Slopes", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(if (runs > 0) trf("%s runs this season", "$runs") else tr("Ski & snowboard"),
+                if (!intro) Text(if (runs > 0) trf("%s runs this season", "$runs") else tr("Ski & snowboard"),
                     fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
-                if (vertical > 0) Text(trf("%s m vertical", "${vertical.toInt()}"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
+                if (!intro && vertical > 0) Text(trf("%s m vertical", "${vertical.toInt()}"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
+        if (intro) RecordTileIntro(
+            "Record a ski or snowboard day: runs, lifts, speed and vertical, on the piste map.",
+            com.vasilisneo.trackstar.ui.components.SampleSession.slopes)
+        else Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
             if (onGroups != null) CornerButton(Icons.Filled.Groups, tr("Groups"), size = 44.dp, onClick = onGroups)
             CornerButton(Icons.Filled.Map, tr("Ski resorts"), size = 44.dp, onClick = onResorts)
         }

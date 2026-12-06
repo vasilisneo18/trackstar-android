@@ -6,6 +6,7 @@ package com.vasilisneo.trackstar.ui.screens.main.activity
 // start / pause / finish), the summary / detail screen (route map, stats, splits or slope runs) and
 // the day's activities carousel. Mirrors iOS's UI/View/MainApp/Activity/ActivityViews.swift.
 
+import com.vasilisneo.trackstar.ui.components.RecordTileIntro
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -252,8 +253,11 @@ fun boundsOf(points: List<LatLng>): LatLngBounds? {
 /** Full-width card: map backdrop, "Activity" + km this week; tap to record. Groups in the corner. */
 @Composable
 fun ActivityHomeCard(date: LocalDate, onRecord: () -> Unit, onGroups: (() -> Unit)? = null, modifier: Modifier = Modifier,
-                     onLongPress: (() -> Unit)? = null) {
+                     onLongPress: (() -> Unit)? = null, preview: Boolean = false) {
     val all by ActivityStore.activities.collectAsState()
+    val loaded by ActivityStore.hasLoaded.collectAsState()
+    // In Add widget only, when nothing's been recorded outdoors yet (slopes have their own tile).
+    val intro = preview && loaded && all.none { !it.activityType.isSlope }
     LaunchedEffect(Unit) { ActivityStore.refresh() }
     val center = all.firstOrNull()?.coordinates?.firstOrNull() ?: LatLng(35.17, 33.36)
     Box(
@@ -277,11 +281,14 @@ fun ActivityHomeCard(date: LocalDate, onRecord: () -> Unit, onGroups: (() -> Uni
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Activity", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(trf("%s km this week", ActivityFormat.distance(ActivityStore.weekDistance(date, all))),
+                if (!intro) Text(trf("%s km this week", ActivityFormat.distance(ActivityStore.weekDistance(date, all))),
                     fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             }
         }
-        if (onGroups != null) {
+        if (intro) RecordTileIntro(
+            "Record runs, walks and rides with GPS, and see your route, pace and splits.",
+            com.vasilisneo.trackstar.ui.components.SampleSession.activity)
+        else if (onGroups != null) {
             CornerButton(Icons.Filled.Groups, tr("Groups"), modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp), onClick = onGroups)
         }
     }

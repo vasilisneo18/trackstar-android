@@ -162,15 +162,18 @@ object WeightExample {
 /** Tap to open the progress page; + logs a weigh-in. Half width shows the number, change and BMI only. */
 @Composable
 fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sample: Boolean = false,
-               onLongPress: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+               onLongPress: (() -> Unit)? = null, modifier: Modifier = Modifier, preview: Boolean = false) {
     val state by WeightStore.state.collectAsState()
     LaunchedEffect(Unit) { if (!sample) WeightStore.refresh() }
+    // In Add widget, with no weigh-ins: what the card is for and the card in use. On Home an empty
+    // card just asks for a first weigh-in.
+    val intro = preview && !sample && state.entries.isEmpty()
     val entries = if (sample) WeightExample.entries else state.entries
     val change = if (sample) WeightExample.CHANGE_KG else state.change(30)
     val target = if (sample) WeightExample.TARGET_KG else state.targetWeightKg
     Box(
         modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(CardFill)
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
+            .combinedClickable(onClick = if (intro) onLog else onOpen, onLongClick = onLongPress)
     ) {
         Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -182,7 +185,12 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                     Text("Weight", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 val latest = entries.lastOrNull()
-                if (latest != null) {
+                if (intro) {
+                    Text("See your progress, BMI and goal at a glance.", fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.65f))
+                    Spacer(Modifier.weight(1f))
+                    com.vasilisneo.trackstar.ui.components.IntroStartLabel()
+                } else if (latest != null) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         RawText(WeightFormat.string(latest.weightKg), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.width(4.dp))
@@ -198,12 +206,19 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                         color = Color.White.copy(alpha = 0.6f))
                 }
             }
-            if (entries.size >= 2 && !half) {
+            if (intro) {
+                // The card itself in use, small and tilted, running off the edge like a promo.
+                Box(Modifier.width(140.dp)) {
+                    com.vasilisneo.trackstar.ui.components.PromoPreview(modifier = Modifier.offset(x = 30.dp, y = 6.dp)) {
+                        WeightCard(onOpen = {}, onLog = {}, sample = true)
+                    }
+                }
+            } else if (entries.size >= 2 && !half) {
                 WeightSparkline(entries.takeLast(30), Modifier.width(120.dp).fillMaxHeight().padding(top = 44.dp, bottom = 8.dp))
             }
         }
-        // Log weight, in the corner.
-        Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+        // Log weight, in the corner (empty, the whole card does it).
+        if (!intro) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
             .clickable(onClick = onLog), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Add, tr("Log weight"), tint = Color.White, modifier = Modifier.size(18.dp))
         }

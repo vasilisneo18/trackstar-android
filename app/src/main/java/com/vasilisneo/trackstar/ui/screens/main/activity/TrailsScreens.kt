@@ -6,6 +6,7 @@ package com.vasilisneo.trackstar.ui.screens.main.activity
 // (route on the terrain map, length, network, Hike this) and offline trail packs (download /
 // delete). Mirrors iOS's TrailsViews.swift.
 
+import com.vasilisneo.trackstar.ui.components.RecordTileIntro
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
@@ -108,8 +109,11 @@ private val CardFill = Color.White.copy(alpha = 0.06f)
  *  your activity groups (like Slopes). */
 @Composable
 fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: () -> Unit, modifier: Modifier = Modifier,
-                   onGroups: (() -> Unit)? = null, onLongPress: (() -> Unit)? = null) {
+                   onGroups: (() -> Unit)? = null, onLongPress: (() -> Unit)? = null, preview: Boolean = false) {
     val all by ActivityStore.activities.collectAsState()
+    val loaded by ActivityStore.hasLoaded.collectAsState()
+    // In Add widget only, before the first hike.
+    val intro = preview && loaded && all.none { it.activityType == ActivityType.Hike }
     val hikes = all.filter {
         it.activityType == ActivityType.Hike && Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).year == date.year
     }
@@ -134,12 +138,15 @@ fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: () -> Unit, 
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Hiking", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(if (hikes.isNotEmpty()) trf("%s hikes this year", "${hikes.size}") else tr("Trails & hikes"),
+                if (!intro) Text(if (hikes.isNotEmpty()) trf("%s hikes this year", "${hikes.size}") else tr("Trails & hikes"),
                     fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
-                if (km > 0) androidx.compose.material3.Text(String.format("%.1f km", km), fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
+                if (!intro && km > 0) androidx.compose.material3.Text(String.format("%.1f km", km), fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
+        if (intro) RecordTileIntro(
+            "Record your hikes on the terrain map, with distance, time and elevation.",
+            com.vasilisneo.trackstar.ui.components.SampleSession.hiking)
+        else Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
             if (onGroups != null) CornerButton(Icons.Filled.Groups, tr("Groups"), size = 44.dp, onClick = onGroups)
             CornerButton(Icons.Filled.Map, tr("Trails"), size = 44.dp, onClick = onTrails)
         }

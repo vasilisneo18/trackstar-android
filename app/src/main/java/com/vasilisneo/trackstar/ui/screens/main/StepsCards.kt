@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,27 +65,41 @@ private val CardFill = Color.White.copy(alpha = 0.06f)
 // MARK: - Daily card (Workout home) — cumulative steps through the selected day
 
 @Composable
-fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier) {
+/**
+ * @param preview the Add widget gallery: only looks (the Health Connect request comes once the card
+ *   is on Home), and with no steps this week it's an intro instead of a card full of zeros.
+ * @param sample made-up steps — the picture inside the intro.
+ */
+fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Boolean = false, sample: Boolean = false) {
     val context = LocalContext.current
     val health = remember { HealthConnectManager(context) }
     var granted by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf(0) }
     var hourly by remember { mutableStateOf(List(24) { 0 }) }
     var weekTotal by remember { mutableStateOf(0) }
-    // Shimmer until the first Health Connect query returns.
+    // Shimmer until the first Health Connect query returns (or access is refused).
     var loaded by remember { mutableStateOf(false) }
     val weekStart = date.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
 
     val launcher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { result -> granted = result.containsAll(health.permissions) }
+    ) { result -> granted = result.containsAll(health.permissions); if (!granted) loaded = true }
 
     LaunchedEffect(Unit) {
+        if (sample) {
+            hourly = listOf(0, 0, 0, 0, 0, 0, 120, 640, 980, 310, 260, 340, 520, 380, 290, 330, 410, 760, 820, 240, 140, 60, 0, 0)
+            steps = hourly.sum(); weekTotal = 41_280; loaded = true
+            return@LaunchedEffect
+        }
         if (!health.isAvailable) return@LaunchedEffect
-        if (health.hasStepsPermission()) granted = true else launcher.launch(health.permissions)
+        when {
+            health.hasStepsPermission() -> granted = true
+            preview -> loaded = true
+            else -> launcher.launch(health.permissions)
+        }
     }
     LaunchedEffect(date, granted) {
-        if (granted) {
+        if (granted && !sample) {
             steps = health.steps(date)
             hourly = health.hourlySteps(date)
             weekTotal = health.weeklySteps(weekStart).sum()
@@ -99,13 +116,17 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier) {
         }
     }
 
-    if (!health.isAvailable) return
+    if (!health.isAvailable && !sample) return
+
+    if (preview && loaded && weekTotal == 0) { StepsIntro(date, modifier); return }
+    // On Home, no steps all week usually means Health Connect access is off.
+    val noSteps = !preview && !sample && loaded && weekTotal == 0
 
     val accent = TrackstarAccent
     val axisMax = stepsAxisMax(steps)
     val ticks = stepsTicks(steps)
     // Progress is "real" up to this hour: past days are complete, today stops at the current hour.
-    val nowHour = if (date == LocalDate.now()) java.time.LocalTime.now().hour else 23
+    val nowHour = if (date == LocalDate.now() && !sample) java.time.LocalTime.now().hour else 23
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardFill)
@@ -127,10 +148,64 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier) {
             Text("%,d this week".format(weekTotal), fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
         }
         Spacer(Modifier.width(16.dp))
-        CumulativeStepsChart(
+        if (noSteps) {
+            StepsHealthHint(granted, Modifier.weight(1f).height(104.dp))
+        } else CumulativeStepsChart(
             hourly = hourly, axisMax = axisMax, ticks = ticks, nowHour = nowHour, accent = accent,
             modifier = Modifier.weight(1f).height(104.dp)
         )
+    }
+}
+
+/** No steps yet, in Add widget: what the card is for, and the card itself in use. */
+@Composable
+private fun StepsIntro(date: LocalDate, modifier: Modifier) {
+    androidx.compose.foundation.layout.Box(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardFill)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 22.dp).padding(end = 130.dp).height(104.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.DirectionsWalk, null, tint = TrackstarAccent, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Steps", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.55f))
+            }
+            Text("See today's steps from Health Connect, with your day as a chart and the week's total.",
+                fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.weight(1f))
+            com.vasilisneo.trackstar.ui.components.IntroStartLabel()
+        }
+        androidx.compose.foundation.layout.Box(Modifier.align(Alignment.TopEnd).width(140.dp)) {
+            com.vasilisneo.trackstar.ui.components.PromoPreview(height = 148.dp,
+                modifier = Modifier.offset(x = 34.dp, y = 26.dp)) {
+                DailyStepsCard(date, sample = true)
+            }
+        }
+    }
+}
+
+/** "No steps yet?" — steps come from Health Connect; once access has been refused, a button to
+ *  check it there. Mirrors iOS StepsHealthHint. */
+@Composable
+private fun StepsHealthHint(granted: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val context = LocalContext.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (compact) "No steps yet? They come from Health Connect."
+             else "No steps yet? Steps come from Health Connect. Check Trackstar can read them.",
+            fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
+        if (!granted) Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
+                .clickable {
+                    runCatching {
+                        context.startActivity(android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Icon(Icons.Filled.Favorite, null, tint = Color.White, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Check access", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
     }
 }
 
@@ -310,7 +385,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
 
     val launcher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { result -> granted = result.containsAll(health.permissions) }
+    ) { result -> granted = result.containsAll(health.permissions); if (!granted) loaded = true }
     LaunchedEffect(Unit) {
         if (!health.isAvailable) { loaded = true; return@LaunchedEffect }
         if (health.hasStepsPermission()) granted = true else launcher.launch(health.permissions)
@@ -341,6 +416,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
             Text("Steps", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Spacer(Modifier.weight(1f))
+        if (loaded && week.all { it == 0 }) { StepsHealthHint(granted, compact = true); return@Column }
         Text("%,d".format(steps), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         Text(com.vasilisneo.trackstar.ui.i18n.trf("%s this week", "%,d".format(week.sum())), fontSize = 11.sp,
             fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)

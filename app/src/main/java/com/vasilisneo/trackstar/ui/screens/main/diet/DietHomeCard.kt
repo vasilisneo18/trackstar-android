@@ -84,7 +84,9 @@ private val TileHeight = 164.dp
 
 /**
  * @param half beside another widget: calories, then the macros one under another.
- * @param preview the Add widget gallery: the card as on Home, with the meals kept closed.
+ * @param preview the Add widget gallery: the card as on Home, with the meals kept closed; with no
+ *   meals on any day, an intro (what it's for, Tap to add, and the card with sample meals).
+ * @param sample made-up meals in place of the plan — the picture inside the intro.
  * @param onLongPress the widget menu (the meals and Show meals take their own taps).
  */
 @Composable
@@ -94,15 +96,17 @@ fun DietHomeCard(
     half: Boolean = false,
     preview: Boolean = false,
     onLongPress: (() -> Unit)? = null,
+    sample: List<DietMeal>? = null,
     viewModel: DietViewModel = viewModel(),
 ) {
     // Prefer the plan published by whichever DietViewModel edited it last (the Diet screen has its
     // own instance); read the day straight from the plan — viewModel.currentDay belongs to Diet.
     val plan = DietRefreshSignal.latestPlan ?: viewModel.weeklyPlan
-    val meals = plan[date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)].orEmpty()
-    val loading = !viewModel.hasFetched
+    val meals = sample ?: plan[date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)].orEmpty()
+    val loading = sample == null && !viewModel.hasFetched
+    val planIsEmpty = preview && sample == null && !loading && plan.values.all { it.isEmpty() }
     if (half) HalfCard(meals, loading, onOpen, onLongPress)
-    else FullCard(meals, date, loading, preview, onOpen, onLongPress)
+    else FullCard(meals, date, loading, preview || sample != null, planIsEmpty, onOpen, onLongPress)
 }
 
 @Composable
@@ -128,7 +132,7 @@ private fun HalfCard(meals: List<DietMeal>, loading: Boolean, onOpen: () -> Unit
 /** Full width: the macros beside the ring; Show meals opens the day's meals as cards under it,
  *  grouped with the card like an open session on Home. */
 @Composable
-private fun FullCard(meals: List<DietMeal>, date: LocalDate, loading: Boolean, preview: Boolean,
+private fun FullCard(meals: List<DietMeal>, date: LocalDate, loading: Boolean, preview: Boolean, intro: Boolean,
                      onOpen: () -> Unit, onLongPress: (() -> Unit)?) {
     var expanded by rememberBooleanPref("dietCardExpanded", false)
     var openMeal by remember { mutableStateOf<DietMeal?>(null) }
@@ -143,13 +147,27 @@ private fun FullCard(meals: List<DietMeal>, date: LocalDate, loading: Boolean, p
             .then(if (isOpen) Modifier.clip(shape).background(TrackstarAccent.copy(alpha = 0.06f))
                 .border(1.dp, TrackstarAccent.copy(alpha = 0.35f), shape).padding(8.dp) else Modifier),
     ) {
-        Tile(meals.isEmpty(), loading, half = false, onOpen = onOpen, onLongPress = onLongPress,
+        Tile(meals.isEmpty() && !intro, loading, half = false, onOpen = onOpen, onLongPress = onLongPress,
             footer = if (meals.isEmpty()) null else { {
                 ShowMealsRow(meals.size, open = isOpen) { if (!preview) expanded = !expanded }
             } }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Header(dayLabel)
-                if (meals.isEmpty()) {
+                if (intro) Row(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f).fillMaxSize()) {
+                        Text("Plan your week's meals and see calories and macros at a glance.", fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.65f))
+                        Spacer(Modifier.weight(1f))
+                        com.vasilisneo.trackstar.ui.components.IntroStartLabel()
+                    }
+                    // The card itself in use, small and tilted, running off the edge like a promo.
+                    Box(Modifier.width(140.dp)) {
+                        com.vasilisneo.trackstar.ui.components.PromoPreview(height = TileHeight + 30.dp,
+                            modifier = Modifier.offset(x = 26.dp, y = (-4).dp)) {
+                            DietHomeCard(onOpen = {}, sample = DietSample.meals)
+                        }
+                    }
+                } else if (meals.isEmpty()) {
                     RawText(trf("No meals planned for %s. Tap to plan your meals.", if (isToday) tr("today") else dayLabel),
                         fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))
                 } else {
@@ -400,4 +418,14 @@ fun DietBackdrop(iconSize: Dp, modifier: Modifier = Modifier) {
         Icon(Icons.Filled.Restaurant, null, tint = Color.White.copy(alpha = 0.14f),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = iconSize * 0.3f, bottom = iconSize * 0.2f).size(iconSize))
     }
+}
+
+/** Made-up meals for the empty card's preview: a day of about 2,100 kcal. */
+object DietSample {
+    val meals = listOf(
+        DietMeal("sample-1", "Breakfast", "Oats & berries", listOf(FoodItem("s1", "Oats", "80 g", 520, 28.0, 70.0, 14.0))),
+        DietMeal("sample-2", "Lunch", "Chicken & rice", listOf(FoodItem("s2", "Chicken", "200 g", 680, 62.0, 70.0, 16.0))),
+        DietMeal("sample-3", "Dinner", "Salmon & potatoes", listOf(FoodItem("s3", "Salmon", "180 g", 700, 45.0, 55.0, 32.0))),
+        DietMeal("sample-4", "Snack", "Greek yogurt", listOf(FoodItem("s4", "Yogurt", "200 g", 200, 18.0, 12.0, 8.0))),
+    )
 }
