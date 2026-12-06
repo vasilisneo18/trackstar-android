@@ -89,6 +89,7 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
         com.vasilisneo.trackstar.data.community.CommunityStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
+        com.vasilisneo.trackstar.data.activity.RouteStore.reset()
         // Detach the RevenueCat customer so the next sign-in starts clean (mirrors iOS logout).
         com.vasilisneo.trackstar.data.billing.BillingManager.logOut()
     }
@@ -102,6 +103,7 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
         com.vasilisneo.trackstar.data.community.CommunityStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
+        com.vasilisneo.trackstar.data.activity.RouteStore.reset()
     }
 
     private companion object {
