@@ -93,5 +93,6 @@ object NetworkClient {
     val groupApi: GroupApi = retrofit.create(GroupApi::class.java)
     val communityApi: CommunityApi = retrofit.create(CommunityApi::class.java)
     val weightApi: WeightApi = retrofit.create(WeightApi::class.java)
+    val foodApi: FoodApi = retrofit.create(FoodApi::class.java)
     val aiApi: AiApi = aiRetrofit.create(AiApi::class.java)
 }

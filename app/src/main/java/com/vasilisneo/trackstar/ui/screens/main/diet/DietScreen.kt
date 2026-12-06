@@ -266,6 +266,7 @@ fun DietScreen(
     if (showAddMeal) {
         AddMealSheet(
             existing = null,
+            dayMeals = viewModel.activeMeals,
             onSave = { viewModel.addMeal(it); showAddMeal = false },
             onDismiss = { showAddMeal = false },
         )

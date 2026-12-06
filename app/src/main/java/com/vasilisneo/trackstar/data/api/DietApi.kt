@@ -97,4 +97,17 @@ data class FoodItem(
     val protein: Double = 0.0,
     val carbs: Double = 0.0,
     val fat: Double = 0.0,
-)
+    // From food search: grams had and the food's values per 100 g, so the amount can be changed
+    // later and everything recalculated. Null for foods typed in (or from the AI planner).
+    val grams: Double? = null,
+    val per100: Per100? = null,
+    val servingGrams: Double? = null,
+    val servingLabel: String? = null,
+    /** The food's portions, and the one it was counted in ("3" × "large"). */
+    val portions: List<FoodPortion>? = null,
+    val portionLabel: String? = null,
+    val portionCount: Double? = null,
+) {
+    data class Per100(val kcal: Double, val protein: Double, val carbs: Double, val fat: Double)
+    companion object
+}
