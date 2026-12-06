@@ -103,6 +103,20 @@ object ActivityStore {
         }
     }
 
+    /** Cardio: the distance the machine shows, in place of the step counter's estimate (or none at
+     *  all on a bike / rower). Splits are scaled to match. Returns the updated activity. */
+    fun updateDistance(activity: RecordedActivity, meters: Double): RecordedActivity? {
+        val current = _activities.value.firstOrNull { it.clientId == activity.clientId } ?: activity
+        if (meters <= 0 || kotlin.math.abs(meters - current.distanceMeters) < 1) return null
+        val factor = if (current.distanceMeters > 0) meters / current.distanceMeters else 0.0
+        val updated = current.copy(
+            distanceMeters = meters,
+            splits = if (factor > 0) current.splits?.map { it.copy(distanceMeters = it.distanceMeters * factor) } else current.splits,
+        )
+        save(updated)
+        return updated
+    }
+
     fun delete(activity: RecordedActivity) {
         scope.launch {
             mutex.withLock {

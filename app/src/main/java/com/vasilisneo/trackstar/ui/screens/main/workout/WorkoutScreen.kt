@@ -177,6 +177,11 @@ fun WorkoutScreen(
     var showWeightDetail by remember { mutableStateOf(false) }
     var showLogWeight by remember { mutableStateOf(false) }
     var recordActivityType by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.ActivityType?>(null) }
+    // Cardio: the recorder is for a machine indoors (no GPS).
+    var recordIndoor by remember { mutableStateOf(false) }
+    // Cardio: the machine list (the card opens it; the recorder opens for the one picked).
+    var showCardioPicker by remember { mutableStateOf(false) }
+    val showCardioWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowCardio", true)
     // A recording minimised to Home shows as the live card at the top; one the app was closed in the
     // middle of (brought back paused) opens the recorder on it.
     val recorderSnapshot by com.vasilisneo.trackstar.data.activity.ActivityRecorder.snapshot.collectAsState()
@@ -188,11 +193,14 @@ fun WorkoutScreen(
         if (recordActivityType != null) return@LaunchedEffect
         val recorder = com.vasilisneo.trackstar.data.activity.ActivityRecorder
         val live = recorder.snapshot.value
-        if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Idle &&
-            androidx.core.content.ContextCompat.checkSelfPermission(recorderContext, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Idle) {
             recorder.savedDraft()?.let { draft ->
+                // Outdoors it needs location to carry on; a machine session doesn't.
+                val indoor = draft.indoor == true || com.vasilisneo.trackstar.data.activity.ActivityType.of(draft.type).isMachine
+                if (!indoor && androidx.core.content.ContextCompat.checkSelfPermission(recorderContext, android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) return@let
                 recorder.restore(recorderContext, draft)
+                recordIndoor = indoor
                 recordActivityType = recorder.snapshot.value.type
             }
         }
@@ -215,8 +223,24 @@ fun WorkoutScreen(
     LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.activity.TrailCatalog.refreshEnabled() }
     val hikingVisible = showHikingWidget.value && trailsEnabled
     val lastSlopeType = { com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("slopesLastType", "ski")) }
+    // Opens the recorder — or brings back the recording already going, whichever card it's from.
+    val record: (com.vasilisneo.trackstar.data.activity.ActivityType, Boolean) -> Unit = { type, indoor ->
+        val live = com.vasilisneo.trackstar.data.activity.ActivityRecorder.snapshot.value
+        if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Recording ||
+            live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Paused) {
+            recordIndoor = live.indoor; recordActivityType = live.type
+        } else {
+            recordIndoor = indoor; recordActivityType = type
+        }
+    }
     val recordActivity = {
-        recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run"))
+        record(com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run")), false)
+    }
+    val openCardio = {
+        val live = com.vasilisneo.trackstar.data.activity.ActivityRecorder.snapshot.value.state
+        if (live == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Recording ||
+            live == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Paused) record(com.vasilisneo.trackstar.data.activity.ActivityType.Run, true)
+        else showCardioPicker = true
     }
     // Widget order: long-press → Rearrange, then drag (HomeLayout.kt). Pins from before Rearrange
     // only seed the first layout.
@@ -234,7 +258,7 @@ fun WorkoutScreen(
     // Month shown in the Today pill while the week wheel moves (null = show "Today").
     var monthPill by remember { mutableStateOf<String?>(null) }
     var showWidgetGallery by remember { mutableStateOf(false) }
-    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || !showWeightWidget.value || (showBookSession && !showBookWidget.value)
+    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || !showWeightWidget.value || !showCardioWidget.value || (showBookSession && !showBookWidget.value)
 
     val displaySessions = viewModel.displaySessions
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -293,7 +317,7 @@ fun WorkoutScreen(
         HomeWidget.Diet -> showDietWidget.value
         HomeWidget.Weight -> showWeightWidget.value
         // Not on Android yet.
-        HomeWidget.Cardio -> false
+        HomeWidget.Cardio -> showCardioWidget.value
     }
 
     fun remove(w: HomeWidget) = when (w) {
@@ -305,7 +329,8 @@ fun WorkoutScreen(
         HomeWidget.Book -> showBookWidget.value = false
         HomeWidget.Diet -> showDietWidget.value = false
         HomeWidget.Weight -> showWeightWidget.value = false
-        HomeWidget.Activities, HomeWidget.Cardio -> Unit
+        HomeWidget.Cardio -> showCardioWidget.value = false
+        HomeWidget.Activities -> Unit
     }
 
     // The day's workout — planned / completed / missed sessions, or the Plan session prompt.
@@ -374,7 +399,7 @@ fun WorkoutScreen(
                 else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselCard(dayActivities, onOpen = { openedActivity = it })
             HomeWidget.Slopes -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(
                 date = selectedDate, lastType = lastSlopeType(),
-                onRecord = { recordActivityType = lastSlopeType() },
+                onRecord = { record(lastSlopeType(), false) },
                 // Resort and trail maps are paid — Free gets the upgrade screen.
                 onResorts = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showResorts = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
                 onGroups = { showGroups = true },
@@ -382,7 +407,7 @@ fun WorkoutScreen(
             )
             HomeWidget.Hiking -> com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(
                 date = selectedDate,
-                onRecord = { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike },
+                onRecord = { hikeGuide = null; record(com.vasilisneo.trackstar.data.activity.ActivityType.Hike, false) },
                 onTrails = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showTrails = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
                 onGroups = { showGroups = true },
                 onLongPress = openMenu,
@@ -394,7 +419,8 @@ fun WorkoutScreen(
                 half = half, onLongPress = openMenu)
             HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
                 onOpen = { showWeightDetail = true }, onLog = { showLogWeight = true }, half = half, onLongPress = openMenu)
-            HomeWidget.Cardio -> Unit
+            HomeWidget.Cardio -> com.vasilisneo.trackstar.ui.screens.main.activity.CardioHomeCard(date = selectedDate,
+                onRecord = openCardio, onLongPress = openMenu)
         }
     }
 
@@ -425,8 +451,9 @@ fun WorkoutScreen(
                 modifier = modifier.homeCell(drag, w),
                 onClick = when (w) {
                     HomeWidget.Activity -> recordActivity
-                    HomeWidget.Slopes -> { { recordActivityType = lastSlopeType() } }
-                    HomeWidget.Hiking -> { { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike } }
+                    HomeWidget.Slopes -> { { record(lastSlopeType(), false) } }
+                    HomeWidget.Hiking -> { { hikeGuide = null; record(com.vasilisneo.trackstar.data.activity.ActivityType.Hike, false) } }
+                    HomeWidget.Cardio -> openCardio
                     HomeWidget.Book -> onBookSession
                     HomeWidget.Diet -> onOpenDiet
                     HomeWidget.Weight -> { { showWeightDetail = true } }
@@ -472,7 +499,7 @@ fun WorkoutScreen(
             // A minimised workout / recording stays first, on every day.
             if (activeSession != null) item(key = "live-session") { LiveSessionCard(activeSession, onOpen = onResumeSession) }
             if (recordingMinimised) item(key = "live-recording") {
-                LiveRecordingCard(recorderSnapshot, onOpen = { recordActivityType = recorderSnapshot.type })
+                LiveRecordingCard(recorderSnapshot, onOpen = { recordIndoor = recorderSnapshot.indoor; recordActivityType = recorderSnapshot.type })
             }
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
             // Coach: their next session on this day (same look as an athlete's booking).
@@ -717,12 +744,13 @@ fun WorkoutScreen(
             onClose = { recordActivityType = null; hikeGuide = null },
             // The recording keeps going (GPS, notification, live sharing); the live card brings it back.
             onMinimize = { recordActivityType = null },
+            indoor = recordIndoor,
             guide = if (type == com.vasilisneo.trackstar.data.activity.ActivityType.Hike) hikeGuide else null)
     }
     if (showTrails) {
         com.vasilisneo.trackstar.ui.screens.main.activity.TrailsDialog(
             onClose = { showTrails = false },
-            onHike = { route -> showTrails = false; hikeGuide = route; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike },
+            onHike = { route -> showTrails = false; hikeGuide = route; record(com.vasilisneo.trackstar.data.activity.ActivityType.Hike, false) },
         )
     }
     if (showGroups) {
@@ -731,13 +759,18 @@ fun WorkoutScreen(
     if (showResorts) {
         com.vasilisneo.trackstar.ui.screens.main.activity.ResortsDialog(
             onClose = { showResorts = false },
-            onRecord = { showResorts = false; recordActivityType = lastSlopeType() },
+            onRecord = { showResorts = false; record(lastSlopeType(), false) },
         )
     }
     openedActivity?.let { a ->
         com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDetailDialog(activity = a, onClose = { openedActivity = null })
     }
 
+    if (showCardioPicker) com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
+        last = activityPrefs.getString("cardioLastType", null)?.let { com.vasilisneo.trackstar.data.activity.ActivityType.of(it) },
+        onPick = { type -> showCardioPicker = false; activityPrefs.edit().putString("cardioLastType", type.raw).apply(); record(type, true) },
+        onDismiss = { showCardioPicker = false },
+    )
     if (showWeightDetail) com.vasilisneo.trackstar.ui.screens.main.weight.WeightDetailSheet { showWeightDetail = false }
     if (showLogWeight) com.vasilisneo.trackstar.ui.screens.main.weight.LogWeightSheet { showLogWeight = false }
 
@@ -750,6 +783,7 @@ fun WorkoutScreen(
             if (trailsEnabled && !showHikingWidget.value) add(AddableWidget("hiking") { showHikingWidget.value = true })
             if (!showDietWidget.value) add(AddableWidget("diet") { showDietWidget.value = true })
             if (!showWeightWidget.value) add(AddableWidget("weight") { showWeightWidget.value = true })
+            if (!showCardioWidget.value) add(AddableWidget("cardio") { showCardioWidget.value = true })
             if (showBookSession && !showBookWidget.value) add(AddableWidget("book") { showBookWidget.value = true })
         }
         WidgetGallerySheet(
@@ -764,6 +798,7 @@ fun WorkoutScreen(
                 "slopes" -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(date = selectedDate, lastType = lastSlopeType(), onRecord = {}, onResorts = {}, preview = true)
                 "diet" -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = {}, date = selectedDate, preview = true)
                 "weight" -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(onOpen = {}, onLog = {}, preview = true)
+                "cardio" -> com.vasilisneo.trackstar.ui.screens.main.activity.CardioHomeCard(date = selectedDate, onRecord = {}, preview = true)
                 "book" -> BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
             }
         }

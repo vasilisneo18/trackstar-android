@@ -62,10 +62,16 @@ class HealthConnectManager(private val context: Context) {
         val end = java.time.Instant.ofEpochMilli(maxOf(activity.endedAt, activity.startedAt + 1000))
         val startOffset = zone.rules.getOffset(start)
         val endOffset = zone.rules.getOffset(end)
+        val indoor = activity.indoor == true
         val exerciseType = when (activity.type) {
+            // Cardio machines (indoors).
+            "row" -> ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE
+            "elliptical" -> ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL
+            "stairs" -> ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE
+            "ride" -> if (indoor) ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY else ExerciseSessionRecord.EXERCISE_TYPE_BIKING
+            "run" -> if (indoor) ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL else ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
             "walk" -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
             "hike" -> ExerciseSessionRecord.EXERCISE_TYPE_HIKING
-            "ride" -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
             "ski" -> ExerciseSessionRecord.EXERCISE_TYPE_SKIING
             "snowboard" -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING
             else -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING

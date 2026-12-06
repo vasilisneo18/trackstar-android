@@ -94,6 +94,7 @@ import com.vasilisneo.trackstar.data.api.PostSet
 import com.vasilisneo.trackstar.data.activity.ActivityFormat
 import com.vasilisneo.trackstar.data.activity.activityType
 import com.vasilisneo.trackstar.data.activity.displayTitle
+import com.vasilisneo.trackstar.data.activity.isIndoor
 import com.vasilisneo.trackstar.ui.screens.main.activity.icon
 import androidx.compose.material.icons.filled.FitnessCenter
 import com.vasilisneo.trackstar.data.api.CommunityMemberList
@@ -833,9 +834,11 @@ fun JoinCommunityConfirmSheet(token: String, onJoined: (CommunitySummary) -> Uni
 /** A recorded activity, for the composer: "5.24 km · 28:41". */
 fun shareableActivity(a: RecordedActivity): ShareableItem = ShareableItem(
     PostAttachmentRequest("activity", a.clientId, a.displayTitle, null, null),
-    a.activityType.icon(),
+    a.icon(),
     a.displayTitle,
-    "${ActivityFormat.distance(a.distanceMeters)} km · ${ActivityFormat.duration(a.movingSeconds)}",
+    // A machine with no distance: just the time.
+    if (a.isIndoor && a.distanceMeters < 1) ActivityFormat.duration(a.movingSeconds)
+    else "${ActivityFormat.distance(a.distanceMeters)} km · ${ActivityFormat.duration(a.movingSeconds)}",
 )
 
 /** A finished workout, with the sets that were done exercise by exercise (pages on the post). */

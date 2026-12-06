@@ -110,6 +110,8 @@ class SampleSession(
     val time: String,
     val stats: List<Triple<String, String, String>>,   // value, unit, label
     val route: List<LatLng>,
+    /** No route: the machine's Cardio backdrop instead. */
+    val cardio: com.vasilisneo.trackstar.data.activity.ActivityType? = null,
 ) {
     companion object {
         val CARD_HEIGHT = 250.dp
@@ -129,6 +131,10 @@ class SampleSession(
                 if (t < 0.2) (t / 0.2 * 0.6) to (t / 0.2)
                 else (0.6 - (t - 0.2) / 0.8 * 0.6 + 0.25 * sin((t - 0.2) / 0.8 * 5 * Math.PI)) to (1 - (t - 0.2) / 0.8)
             })
+
+        val cardio = SampleSession(Icons.Filled.DirectionsRun, "Treadmill run", "18:40",
+            listOf(Triple("6.02", "km", "Distance"), Triple("35:10", "", "Time"), Triple("5:50", "/km", "Avg pace")),
+            emptyList(), cardio = com.vasilisneo.trackstar.data.activity.ActivityType.Run)
 
         /** A route made from a parametric curve; the thumbnail only needs its shape. */
         private fun sketch(from: Double = 0.0, to: Double = 2 * Math.PI, f: (Double) -> Pair<Double, Double>): List<LatLng> =
@@ -166,7 +172,10 @@ fun SampleSessionCard(session: SampleSession) {
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f))) {
-            RouteSketch(session.route, Modifier.fillMaxSize().padding(14.dp))
+            val machine = session.cardio
+            if (machine != null) com.vasilisneo.trackstar.ui.screens.main.activity.CardioBackdrop(Modifier.fillMaxSize(),
+                type = machine, icon = session.icon, iconSize = 46.dp, beltHeight = 18.dp)
+            else RouteSketch(session.route, Modifier.fillMaxSize().padding(14.dp))
         }
     }
 }

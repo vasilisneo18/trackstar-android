@@ -15,6 +15,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Rowing
+import androidx.compose.material.icons.filled.NordicWalking
+import androidx.compose.material.icons.filled.Stairs
+import androidx.compose.material.icons.filled.PedalBike
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -109,6 +116,7 @@ import com.vasilisneo.trackstar.data.activity.ActivityType
 import com.vasilisneo.trackstar.data.activity.SlopeAnalyzer
 import com.vasilisneo.trackstar.data.activity.activityType
 import com.vasilisneo.trackstar.data.activity.coordinates
+import com.vasilisneo.trackstar.data.activity.isIndoor
 import com.vasilisneo.trackstar.data.activity.displayTitle
 import com.vasilisneo.trackstar.data.activity.paceSecondsPerKm
 import com.vasilisneo.trackstar.data.activity.speedKmh
@@ -200,7 +208,19 @@ fun ActivityType.icon(): ImageVector = when (this) {
     ActivityType.Ride -> Icons.AutoMirrored.Filled.DirectionsBike
     ActivityType.Ski -> Icons.Filled.DownhillSkiing
     ActivityType.Snowboard -> Icons.Filled.Snowboarding
+    ActivityType.Row -> Icons.Filled.Rowing
+    ActivityType.Elliptical -> Icons.Filled.NordicWalking
+    ActivityType.Stairs -> Icons.Filled.Stairs
 }
+
+/** The type's figure on the machine, for Cardio. */
+fun ActivityType.cardioIcon(): ImageVector = when (this) {
+    ActivityType.Ride -> Icons.Filled.PedalBike
+    else -> icon()
+}
+
+/** An activity's figure (on the machine when it was indoors). */
+fun RecordedActivity.icon(): ImageVector = if (isIndoor) activityType.cardioIcon() else activityType.icon()
 
 /** A muted dark style so the route / pistes stand out (Google Maps JSON style). */
 const val DARK_MAP_STYLE = """[
@@ -257,8 +277,8 @@ fun ActivityHomeCard(date: LocalDate, onRecord: () -> Unit, onGroups: (() -> Uni
                      onLongPress: (() -> Unit)? = null, preview: Boolean = false) {
     val all by ActivityStore.activities.collectAsState()
     val loaded by ActivityStore.hasLoaded.collectAsState()
-    // In Add widget only, when nothing's been recorded outdoors yet (slopes have their own tile).
-    val intro = preview && loaded && all.none { !it.activityType.isSlope }
+    // In Add widget only, when nothing's been recorded outdoors yet (slopes and machines have their own tiles).
+    val intro = preview && loaded && all.none { !it.activityType.isSlope && !it.isIndoor }
     LaunchedEffect(Unit) { ActivityStore.refresh() }
     val center = all.firstOrNull()?.coordinates?.firstOrNull() ?: LatLng(35.17, 33.36)
     Box(
@@ -350,14 +370,15 @@ fun ActivityCarouselCard(activities: List<RecordedActivity>, onOpen: (RecordedAc
                 Box(modifier = Modifier.size(72.dp)) {
                     Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)),
                         contentAlignment = Alignment.Center) {
-                        if (a.coordinates.size > 1) RouteSketch(a.coordinates, Modifier.fillMaxSize().padding(10.dp))
+                        if (a.isIndoor) CardioBackdrop(Modifier.fillMaxSize(), type = a.activityType, icon = a.icon(), iconSize = 30.dp, beltHeight = 13.dp)
+                        else if (a.coordinates.size > 1) RouteSketch(a.coordinates, Modifier.fillMaxSize().padding(10.dp))
                         // No GPS route (e.g. recorded indoors) — same placeholder as iOS's location.slash.
                         else Icon(Icons.Filled.LocationOff, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(22.dp))
                     }
                     Box(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(22.dp)
                         .border(2.dp, Color(0xFF1F1F29), CircleShape).padding(2.dp).clip(CircleShape).background(Color.White),
                         contentAlignment = Alignment.Center) {
-                        Icon(a.activityType.icon(), contentDescription = null, tint = Color.Black, modifier = Modifier.size(12.dp))
+                        Icon(a.icon(), contentDescription = null, tint = Color.Black, modifier = Modifier.size(12.dp))
                     }
                 }
                 Spacer(Modifier.width(14.dp))
@@ -403,10 +424,11 @@ fun RouteSketch(points: List<LatLng>, modifier: Modifier = Modifier) {
 
 // MARK: - Recorder
 
-/** Full-screen recorder. Asks for location (and notifications) first; the summary replaces it in place. */
+/** Full-screen recorder. Asks for location (and notifications) first; the summary replaces it in place.
+ *  `indoor`: Cardio — the machine `initialType` with no GPS (only the step counter is asked for). */
 @Composable
 fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide: com.vasilisneo.trackstar.data.activity.Trail? = null,
-                           onMinimize: (() -> Unit)? = null) {
+                           onMinimize: (() -> Unit)? = null, indoor: Boolean = false) {
     val context = LocalContext.current
     val snapshot by ActivityRecorder.snapshot.collectAsState()
     var finished by remember { mutableStateOf<RecordedActivity?>(null) }
@@ -416,11 +438,23 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
 
     fun granted(permission: String) = androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
+    // Indoors: whether the phone can count steps (it has the sensor, and physical activity is allowed).
+    fun stepCounterUsable() = (context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager)
+        ?.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER) != null &&
+        (Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACTIVITY_RECOGNITION))
+    var stepsUsable by remember { mutableStateOf(stepCounterUsable()) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
-        if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) ActivityRecorder.prepare(context, initialType)
+        if (indoor) stepsUsable = stepCounterUsable()
+        else if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) ActivityRecorder.prepare(context, initialType)
         else permissionDenied = true
     }
     LaunchedEffect(Unit) {
+        if (indoor) {
+            ActivityRecorder.prepareIndoor(context, initialType)
+            if (initialType.indoorCountsSteps && Build.VERSION.SDK_INT >= 29 && !granted(Manifest.permission.ACTIVITY_RECOGNITION))
+                permissionLauncher.launch(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION))
+            return@LaunchedEffect
+        }
         // Location to record; notifications for the "Recording" banner; physical activity for the
         // step sensor (runs / walks / hikes count their steps; the type can still change after opening).
         val needed = buildList {
@@ -457,13 +491,18 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
             )
         } else {
             RecorderContent(
-                snapshot = snapshot, initialType = initialType, permissionDenied = permissionDenied, guide = guide,
+                snapshot = snapshot, initialType = initialType, guide = guide,
+                // A treadmill needs the step counter for its distance.
+                permissionDenied = if (snapshot.isIndoor) snapshot.type.indoorDistanceFromSteps && !stepsUsable else permissionDenied,
+                stepsUsable = stepsUsable,
                 onMinimize = onMinimize,
                 onClose = {
                     if (snapshot.state == ActivityRecorder.State.Idle) { ActivityRecorder.cancel(); onClose() } else confirmDiscard = true
                 },
                 onStart = {
-                    prefs.edit().putString(if (snapshot.type.isSlope) "slopesLastType" else "activityLastType", snapshot.type.raw).apply()
+                    prefs.edit().putString(when {
+                        snapshot.isIndoor -> "cardioLastType"; snapshot.type.isSlope -> "slopesLastType"; else -> "activityLastType"
+                    }, snapshot.type.raw).apply()
                     ActivityRecorder.start()
                 },
                 onFinish = { finished = ActivityRecorder.finish() ?: run { onClose(); null } },
@@ -486,9 +525,11 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
 private fun RecorderContent(
     snapshot: ActivityRecorder.Snapshot, initialType: ActivityType, permissionDenied: Boolean,
     guide: com.vasilisneo.trackstar.data.activity.Trail? = null,
+    stepsUsable: Boolean = true,
     onMinimize: (() -> Unit)? = null,
     onClose: () -> Unit, onStart: () -> Unit, onFinish: () -> Unit,
 ) {
+    val indoor = snapshot.isIndoor
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(LatLng(35.17, 33.36), 15f) }
     var follow by remember { mutableStateOf(true) }
     // Live sharing with my groups (remembered across recordings, like iOS's liveShareEnabled).
@@ -499,7 +540,7 @@ private fun RecorderContent(
     val liveMembers by com.vasilisneo.trackstar.data.activity.GroupStore.liveMembers.collectAsState()
     val memberNames by com.vasilisneo.trackstar.data.activity.GroupStore.memberNames.collectAsState()
     LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.activity.GroupStore.refresh() }
-    LiveShareLoop(shareLive && groups.isNotEmpty(), snapshot.state)
+    LiveShareLoop(shareLive && groups.isNotEmpty() && !indoor, snapshot.state)
     var pistes by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Piste>>(emptyList()) }
     val hasFix = snapshot.lastLocation != null
     var trails by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Trail>>(emptyList()) }
@@ -518,7 +559,8 @@ private fun RecorderContent(
         if (follow) camera.animate(CameraUpdateFactory.newLatLngZoom(here, maxOf(camera.position.zoom, 15f)), 600)
     }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        GoogleMap(
+        if (indoor) IndoorRecorderBackdrop(snapshot)
+        else GoogleMap(
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = camera,
             properties = (if (isHike) terrainMapProperties else darkMapProperties)
@@ -551,6 +593,8 @@ private fun RecorderContent(
             }
             RoundButton(Icons.Filled.Close, tr("Close"), onClose)
             Spacer(Modifier.weight(1f))
+            if (indoor) IndoorBadge(snapshot, stepsUsable)
+            else {
             val (dot, label) = when {
                 permissionDenied -> Color(0xFFFF453A) to "Location off"
                 snapshot.hasGoodSignal -> Color(0xFF30D158) to "GPS ready"
@@ -575,6 +619,7 @@ private fun RecorderContent(
                 Spacer(Modifier.width(10.dp))
             }
             RoundButton(Icons.Filled.MyLocation, tr("My location")) { follow = true }
+            }
         }
         // Bottom panel.
         Column(
@@ -586,7 +631,8 @@ private fun RecorderContent(
                 .padding(bottom = LocalBarInsets.current.bottom)
                 .padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 24.dp)
         ) {
-            if (snapshot.state == ActivityRecorder.State.Idle) {
+            // Cardio's machine was picked from the list before the recorder opened.
+            if (snapshot.state == ActivityRecorder.State.Idle && !indoor) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     (if (initialType.isSlope) ActivityType.slopes else ActivityType.everyday).forEach { t ->
                         val selected = snapshot.type == t
@@ -604,7 +650,11 @@ private fun RecorderContent(
                     }
                 }
             }
-            if (snapshot.type.isSlope) SlopeLiveStats(snapshot) else EverydayLiveStats(snapshot)
+            when {
+                snapshot.type.isSlope -> SlopeLiveStats(snapshot)
+                indoor && !snapshot.type.indoorDistanceFromSteps -> MachineLiveStats(snapshot)
+                else -> EverydayLiveStats(snapshot)
+            }
             if (snapshot.recovered && snapshot.state == ActivityRecorder.State.Paused) {
                 Text("Recovered after the app closed. Resume or finish.", fontSize = 13.sp,
                     color = Color.White.copy(alpha = 0.6f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -629,8 +679,22 @@ private fun EverydayLiveStats(s: ActivityRecorder.Snapshot) {
         } else {
             if (s.type.usesPace) Metric(ActivityFormat.pace(s.currentPaceSecondsPerKm), "Pace /km", Modifier.weight(1f))
             else Metric(ActivityFormat.speed(s.currentSpeedKmh), "km/h", Modifier.weight(1f))
-            Metric("${s.elevationGainMeters.toInt()} m", "Elevation", Modifier.weight(1f))
+            if (s.isIndoor) Metric(ActivityFormat.steps(s.steps), "Steps", Modifier.weight(1f))
+            else Metric("${s.elevationGainMeters.toInt()} m", "Elevation", Modifier.weight(1f))
         }
+    }
+}
+
+/** Bike, rower, elliptical, stairs: no live distance — time leads, with steps where they count. */
+@Composable
+private fun MachineLiveStats(s: ActivityRecorder.Snapshot) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(ActivityFormat.duration(s.movingSeconds), fontSize = 60.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Time", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+    }
+    if (s.type.indoorCountsSteps) Row(modifier = Modifier.fillMaxWidth()) {
+        Metric(ActivityFormat.steps(s.steps), "Steps", Modifier.weight(1f))
+        Metric(s.cadence?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: "–", "Cadence", Modifier.weight(1f))
     }
 }
 
@@ -734,15 +798,20 @@ fun ActivityDetailContent(
     var steps by remember { mutableStateOf<Int?>(null) }
     var googleMap by remember { mutableStateOf<com.google.android.gms.maps.GoogleMap?>(null) }
     val scope = rememberCoroutineScope()
-    val iconPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(activity.activityType.icon())
+    val iconPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(activity.icon())
     val route = remember(activity.clientId) { activity.coordinates }
     var pistes by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Piste>>(emptyList()) }
     var runPistes by remember { mutableStateOf<Map<Int, com.vasilisneo.trackstar.data.activity.Piste>>(emptyMap()) }
     var convention by remember { mutableStateOf<String?>(null) }
     var trails by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Trail>>(emptyList()) }
     val isHike = activity.activityType == ActivityType.Hike
+    val indoor = activity.isIndoor
+    // Cardio: the distance as corrected here (the step counter only estimates it).
+    var shown by remember(activity.clientId) { mutableStateOf(activity) }
+    var adjustingDistance by remember { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(activity.clientId) {
+        if (indoor) return@LaunchedEffect
         if (isHike) { trails = com.vasilisneo.trackstar.data.activity.TrailMapStore.trailsCovering(route); return@LaunchedEffect }
         val slopes = activity.slopes ?: return@LaunchedEffect
         if (route.isEmpty()) return@LaunchedEffect
@@ -793,7 +862,19 @@ fun ActivityDetailContent(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(top = LocalBarInsets.current.top)
         ) {
-            item {
+            // A machine session: the Cardio card's look in place of the map.
+            if (indoor) item {
+                Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp))) {
+                    CardioBackdrop(Modifier.fillMaxSize(), type = activity.activityType, icon = activity.icon(), iconSize = 120.dp, beltHeight = 40.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Favorite, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(activity.activityType.machineName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            } else item {
                 Box(modifier = Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(24.dp))) {
                     GoogleMap(
                         modifier = Modifier.fillMaxSize(), cameraPositionState = camera,
@@ -824,7 +905,7 @@ fun ActivityDetailContent(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(activity.activityType.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
+                        Icon(activity.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(activity.displayTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
@@ -832,7 +913,39 @@ fun ActivityDetailContent(
                 }
             }
             val slopes = activity.slopes
-            if (slopes != null) {
+            if (indoor) {
+                // No distance on a bike / rower (or an elliptical / stairs) until it's added from the machine.
+                val hasDistance = shown.distanceMeters >= 1
+                item {
+                    TileGrid(buildList {
+                        if (hasDistance) add(Triple(ActivityFormat.distance(shown.distanceMeters), "km", "Distance"))
+                        add(Triple(ActivityFormat.duration(shown.movingSeconds), null, "Moving time"))
+                        if (hasDistance) add(if (shown.activityType.usesPace) Triple(ActivityFormat.pace(shown.paceSecondsPerKm), "/km", "Avg pace")
+                            else Triple(ActivityFormat.speed(shown.speedKmh), "km/h", "Avg speed"))
+                        addAll(stepTiles(steps, shown.movingSeconds))
+                    })
+                }
+                if (!isNew && onDelete != null) item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f))
+                            .clickable { adjustingDistance = true }.padding(14.dp),
+                    ) {
+                        Icon(Icons.Filled.Straighten, null, tint = TrackstarAccent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(when {
+                                !hasDistance -> "Add the distance from the machine"
+                                shown.activityType.indoorDistanceFromSteps -> "Treadmill shows a different distance?"
+                                else -> "Machine shows a different distance?"
+                            }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Tap to enter it", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (shown.splits.orEmpty().isNotEmpty()) item { SplitsSection(shown) }
+            } else if (slopes != null) {
                 item {
                     TileGrid(listOf(
                         Triple("${slopes.runCount}", null, "Runs"),
@@ -917,6 +1030,35 @@ fun ActivityDetailContent(
                     .height(54.dp).clip(RoundedCornerShape(50)).background(TrackstarAccent).clickable { onSave?.invoke() },
                 contentAlignment = Alignment.Center
             ) { Text("Save activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+        }
+        if (adjustingDistance) {
+            var draft by remember { mutableStateOf(if (shown.distanceMeters < 1) "" else String.format(java.util.Locale.US, "%.2f", shown.distanceMeters / 1000)) }
+            val km = draft.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 200 }
+            AlertDialog(
+                onDismissRequest = { adjustingDistance = false },
+                containerColor = Color(0xFF1A1A26),
+                title = { Text("Distance", color = Color.White) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Enter the distance the machine shows. Pace and splits are updated to match.", color = Color.White.copy(alpha = 0.7f))
+                        androidx.compose.material3.OutlinedTextField(
+                            value = draft, onValueChange = { draft = it }, singleLine = true,
+                            label = { Text("Kilometers") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = TrackstarAccent, cursorColor = TrackstarAccent),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = km != null, onClick = {
+                        adjustingDistance = false
+                        km?.let { ActivityStore.updateDistance(shown, it * 1000)?.let { updated -> shown = updated } }
+                    }) { Text("Save", color = if (km != null) TrackstarAccent else Color.White.copy(alpha = 0.3f)) }
+                },
+                dismissButton = { TextButton(onClick = { adjustingDistance = false }) { Text("Cancel", color = Color.White) } },
+            )
         }
         if (confirmDelete) {
             AlertDialog(

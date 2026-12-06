@@ -81,4 +81,6 @@ data class RecordedActivity(
     val slopes: SlopeStats? = null,
     /** Steps the phone's step sensor counted during the recording (null when not counted). */
     val steps: Int? = null,
+    /** On a machine from the Cardio card (treadmill, bike, rower…): no route (null = outdoors). */
+    val indoor: Boolean? = null,
 )

@@ -48,6 +48,7 @@ import com.vasilisneo.trackstar.data.activity.ActivityRecorder
 import com.vasilisneo.trackstar.ui.i18n.Text
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
+import com.vasilisneo.trackstar.ui.screens.main.activity.cardioIcon
 import com.vasilisneo.trackstar.ui.screens.main.activity.icon
 import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 
@@ -132,10 +133,20 @@ fun LiveSessionCard(session: ActiveSessionViewModel, onOpen: () -> Unit) {
 @Composable
 fun LiveRecordingCard(s: ActivityRecorder.Snapshot, onOpen: () -> Unit) {
     val paused = s.state == ActivityRecorder.State.Paused
-    LiveCard(s.type.icon(), tr(s.type.label), if (paused) "Paused" else "Recording", paused,
-        clock = ActivityFormat.duration(s.movingSeconds), onClick = onOpen) {
-        Row(Modifier.fillMaxWidth()) {
-            if (s.type.isSlope) {
+    val indoor = s.isIndoor
+    // A bike / rower has only its time (the clock) — nothing else to show.
+    val hasStats = !indoor || s.type.indoorCountsSteps
+    LiveCard(if (indoor) s.type.cardioIcon() else s.type.icon(), tr(if (indoor) s.type.cardioTitle else s.type.label),
+        if (paused) "Paused" else "Recording", paused, clock = ActivityFormat.duration(s.movingSeconds), onClick = onOpen) {
+        if (hasStats) Row(Modifier.fillMaxWidth()) {
+            if (indoor && !s.type.indoorDistanceFromSteps) {
+                Stat(ActivityFormat.steps(s.steps), "Steps")
+                Stat(s.cadence?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: "–", "Cadence")
+            } else if (indoor) {
+                Stat(ActivityFormat.distance(s.distanceMeters), "Kilometers")
+                Stat(ActivityFormat.pace(s.currentPaceSecondsPerKm), "Pace /km")
+                Stat(ActivityFormat.steps(s.steps), "Steps")
+            } else if (s.type.isSlope) {
                 Stat("${s.slopeRuns}", "Runs")
                 Stat(String.format(java.util.Locale.US, "%.0f m", s.slopeVerticalMeters), "Vertical")
                 Stat(String.format(java.util.Locale.US, "%.0f", s.slopeTopSpeedKmh), "Top km/h")

@@ -69,7 +69,17 @@ object ActivityRecorder {
         val startedAtMs: Long? = null,
         /** Brought back after the app was closed mid-recording (it comes back paused). */
         val recovered: Boolean = false,
-    )
+        /** Cardio (from the Cardio card): a machine indoors, no GPS. */
+        val indoor: Boolean = false,
+        /** Indoors: steps counted so far, and the cadence (steps per minute) of the last few seconds. */
+        val steps: Int = 0,
+        val cadence: Double? = null,
+    ) {
+        /** A treadmill takes distance and pace from the step counter, an elliptical or stair climber
+         *  just steps; a bike or rower only time (the distance is typed in after). */
+        val isIndoor: Boolean get() = type.isMachine || (indoor && type in ActivityType.cardio)
+        val usesStepCounter: Boolean get() = isIndoor && type.indoorCountsSteps
+    }
 
     private val _snapshot = MutableStateFlow(Snapshot())
     val snapshot: StateFlow<Snapshot> = _snapshot
@@ -96,11 +106,20 @@ object ActivityRecorder {
     // The step sensor counts since boot; the recording's steps are the rise from the first reading.
     private var stepBase: Float? = null
     private var stepLatest: Float? = null
+    // Indoors, only steps while recording count: the stretches before a pause, plus this stretch.
+    private var indoorStepsBefore = 0
+    private var segmentStepBase: Float? = null
+    private val cadenceWindow = ArrayDeque<Pair<Long, Int>>()
     private val stepListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val total = event.values[0]
             if (stepBase == null) stepBase = total
             stepLatest = total
+            val s = _snapshot.value
+            if (s.usesStepCounter && s.state == State.Recording) {
+                val base = segmentStepBase ?: total.also { segmentStepBase = it }
+                indoorSteps(indoorStepsBefore + (total - base).toInt())
+            }
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
@@ -117,6 +136,22 @@ object ActivityRecorder {
 
     // MARK: Lifecycle
 
+    /** Cardio: a machine indoors — no GPS; the step counter starts with the recording. */
+    fun prepareIndoor(context: Context, type: ActivityType) {
+        appContext = context.applicationContext
+        if (_snapshot.value.state == State.Idle || _snapshot.value.state == State.Finished) {
+            reset(type)
+            update { copy(indoor = true) }
+            stopLocation()
+        }
+    }
+
+    private fun stopLocation() {
+        val ctx = appContext ?: return
+        callback?.let { LocationServices.getFusedLocationProviderClient(ctx).removeLocationUpdates(it) }
+        callback = null
+    }
+
     /** Starts GPS so the user sees signal before tapping Start (permission must already be granted). */
     @SuppressLint("MissingPermission")
     fun prepare(context: Context, type: ActivityType) {
@@ -124,6 +159,7 @@ object ActivityRecorder {
         if (_snapshot.value.state == State.Idle || _snapshot.value.state == State.Finished) {
             reset(type)
         }
+        if (_snapshot.value.isIndoor) return
         if (callback != null) return
         val client = LocationServices.getFusedLocationProviderClient(context)
         // Every fix, even standing still: a distance filter here held back the better fixes that
@@ -157,10 +193,19 @@ object ActivityRecorder {
     private fun startSensors(ctx: Context) {
         // No forced sign-out until it's saved or discarded (cancel), or it'd be lost.
         com.vasilisneo.trackstar.data.auth.SignOutGuard.hold(this)
+        val s = _snapshot.value
+        if (s.isIndoor) {
+            // No location service indoors (it's a location-type foreground service). The step sensor
+            // counts in hardware even while the app is in the background, and the time comes from the
+            // clock, so both catch up when it's back; the draft covers the app being closed.
+            if (s.usesStepCounter) startStepCounter(ctx)
+            startTimer()
+            return
+        }
         ContextCompat.startForegroundService(ctx, Intent(ctx, ActivityRecordingService::class.java))
         // Slopes need the barometer for runs vs lifts; hikes for a steady climb / descent.
-        if (_snapshot.value.type.isSlope || _snapshot.value.type == ActivityType.Hike) startBarometer(ctx)
-        if (_snapshot.value.type.countsSteps) startStepCounter(ctx)
+        if (s.type.isSlope || s.type == ActivityType.Hike) startBarometer(ctx)
+        if (s.type.countsSteps) startStepCounter(ctx)
         startTimer()
     }
 
@@ -170,7 +215,11 @@ object ActivityRecorder {
         segmentStartMs = null
         previousInSegment = null
         recentWindow.clear()
-        update { copy(state = State.Paused, currentPaceSecondsPerKm = null, currentSpeedKmh = 0.0) }
+        // Indoors: this stretch's steps go into the total; steps while paused don't count.
+        indoorStepsBefore = _snapshot.value.steps
+        segmentStepBase = null
+        cadenceWindow.clear()
+        update { copy(state = State.Paused, currentPaceSecondsPerKm = null, currentSpeedKmh = 0.0, cadence = null) }
         tick()
         saveDraft()
     }
@@ -178,6 +227,8 @@ object ActivityRecorder {
     fun resume() {
         if (_snapshot.value.state != State.Paused) return
         segmentStartMs = System.currentTimeMillis()
+        // The step sensor kept counting while paused: the new stretch starts from its latest count.
+        segmentStepBase = stepLatest
         update { copy(state = State.Recording) }
     }
 
@@ -192,7 +243,8 @@ object ActivityRecorder {
         val remainder = s.distanceMeters - lastSplitDistance
         if (remainder >= 50) allSplits.add(ActivitySplit(remainder, s.movingSeconds - lastSplitSeconds))
         val slopes = if (s.type.isSlope) slopeAnalyzer.stats else null
-        val steps = stepBase?.let { base -> stepLatest?.let { (it - base).toInt() } }?.takeIf { it > 0 }
+        val steps = if (s.isIndoor) s.steps.takeIf { s.usesStepCounter && it > 0 }
+            else stepBase?.let { base -> stepLatest?.let { (it - base).toInt() } }?.takeIf { it > 0 }
         update { copy(state = State.Finished) }
         return RecordedActivity(
             clientId = UUID.randomUUID().toString(),
@@ -210,6 +262,7 @@ object ActivityRecorder {
             splits = if (s.type.isSlope) emptyList() else allSplits,
             slopes = slopes,
             steps = steps,
+            indoor = if (s.isIndoor) true else null,
         )
     }
 
@@ -228,6 +281,7 @@ object ActivityRecorder {
         lastSplitDistance = 0.0; lastSplitSeconds = 0; totalDistance = 0.0
         slopeAnalyzer = SlopeAnalyzer(); baroAltitude = null; baroBase = null
         stepBase = null; stepLatest = null
+        indoorStepsBefore = 0; segmentStepBase = null; cadenceWindow.clear()
         _snapshot.value = Snapshot(type = type, lastLocation = _snapshot.value.lastLocation,
             hasGoodSignal = _snapshot.value.hasGoodSignal)
     }
@@ -260,6 +314,23 @@ object ActivityRecorder {
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
         sensorManager = sm
         sm.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    /** Indoors: the step count so far — and on a treadmill the distance (a rough step length; the
+     *  treadmill's own reading can replace it afterwards), pace and splits. */
+    private fun indoorSteps(steps: Int) {
+        val now = System.currentTimeMillis()
+        cadenceWindow.addLast(now to steps)
+        while (cadenceWindow.isNotEmpty() && now - cadenceWindow.first().first > 15_000) cadenceWindow.removeFirst()
+        val first = cadenceWindow.first()
+        val dt = (now - first.first) / 1000.0
+        val cadence = if (dt >= 5) (steps - first.second) / dt * 60 else _snapshot.value.cadence
+        update { copy(steps = steps, cadence = cadence) }
+        val type = _snapshot.value.type
+        if (!type.indoorDistanceFromSteps) return
+        update { copy(distanceMeters = steps * (if (type == ActivityType.Run) 1.0 else 0.75)) }
+        updatePace(now)
+        updateSplits()
     }
 
     // MARK: Timer
@@ -422,6 +493,8 @@ object ActivityRecorder {
         val stepBase: Float?,
         val stepLatest: Float?,
         val slopeSamples: List<SlopeSample>,   // replayed to rebuild the runs / lifts
+        val indoor: Boolean? = null,           // Cardio (null in older drafts)
+        val indoorSteps: Int? = null,
     )
 
     private var lastDraftSaveMs = 0L
@@ -452,6 +525,7 @@ object ActivityRecorder {
                 profile = profile.toList(), splits = s.splits, lastSplitDistance = lastSplitDistance,
                 lastSplitSeconds = lastSplitSeconds, totalDistance = totalDistance,
                 stepBase = stepBase, stepLatest = stepLatest, slopeSamples = slopeAnalyzer.samples.toList(),
+                indoor = if (s.isIndoor) true else null, indoorSteps = if (s.isIndoor) s.steps else null,
             ),
         )
     }
@@ -462,7 +536,8 @@ object ActivityRecorder {
     fun restore(context: Context, draft: Draft) {
         if (_snapshot.value.state != State.Idle) return
         val type = ActivityType.of(draft.type)
-        prepare(context, type)
+        if (draft.indoor == true || type.isMachine) prepareIndoor(context, type) else prepare(context, type)
+        indoorStepsBefore = draft.indoorSteps ?: 0
         startedAtMs = draft.startedAtMs
         accumulatedMovingMs = draft.movingMs
         segmentStartMs = null
@@ -486,6 +561,7 @@ object ActivityRecorder {
                 currentAltitude = draft.smoothedAltitude, splits = draft.splits,
                 slopePhase = slopeAnalyzer.phase, slopeRuns = stats.runCount,
                 slopeVerticalMeters = stats.verticalMeters, slopeTopSpeedKmh = stats.topSpeedKmh,
+                steps = draft.indoorSteps ?: 0,
             )
         }
         tick()

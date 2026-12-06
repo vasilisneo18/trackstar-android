@@ -12,23 +12,44 @@ import kotlin.math.roundToInt
 
 enum class ActivityType(val raw: String, val label: String) {
     Run("run", "Run"), Walk("walk", "Walk"), Hike("hike", "Hike"), Ride("ride", "Ride"),
-    Ski("ski", "Ski"), Snowboard("snowboard", "Snowboard");
+    Ski("ski", "Ski"), Snowboard("snowboard", "Snowboard"),
+    /** Gym machines, recorded from the Cardio card (always indoors). */
+    Row("row", "Row"), Elliptical("elliptical", "Elliptical"), Stairs("stairs", "Stair climb");
 
     val isSlope: Boolean get() = this == Ski || this == Snowboard
+    /** Only ever on a machine. */
+    val isMachine: Boolean get() = this == Row || this == Elliptical || this == Stairs
+    /** Indoors, the step counter gives the distance (treadmill) or just the steps (elliptical, stairs);
+     *  a bike or rower has no steps — its distance can be typed in from the machine afterwards. */
+    val indoorCountsSteps: Boolean get() = this == Run || this == Walk || this == Elliptical || this == Stairs
+    val indoorDistanceFromSteps: Boolean get() = this == Run || this == Walk
+    /** What the machine is called ("Treadmill", "Indoor bike"…). */
+    val machineName: String get() = when (this) {
+        Run, Walk -> "Treadmill"; Ride -> "Indoor bike"; Row -> "Rowing machine"
+        Elliptical -> "Elliptical"; Stairs -> "Stair climber"; else -> "Indoor"
+    }
+    /** The Cardio list's name for it. */
+    val cardioTitle: String get() = when (this) {
+        Run -> "Treadmill run"; Walk -> "Treadmill walk"; else -> machineName
+    }
     /** Runs, walks and hikes read naturally as pace (min/km); rides and slopes as speed (km/h). */
     val usesPace: Boolean get() = this == Run || this == Walk || this == Hike
     /** On foot — steps are read from Health Connect for these. */
-    val countsSteps: Boolean get() = this == Run || this == Walk || this == Hike
+    val countsSteps: Boolean get() = this == Run || this == Walk || this == Hike || this == Elliptical || this == Stairs
 
     companion object {
         val everyday = listOf(Run, Walk, Hike, Ride)
         val slopes = listOf(Ski, Snowboard)
+        /** Recorded indoors from the Cardio card: treadmill run / walk, bike, rower, elliptical, stair climber. */
+        val cardio = listOf(Run, Walk, Ride, Row, Elliptical, Stairs)
         fun of(raw: String?): ActivityType = entries.firstOrNull { it.raw == raw } ?: Run
     }
 }
 
 val RecordedActivity.activityType: ActivityType get() = ActivityType.of(type)
 val RecordedActivity.coordinates: List<LatLng> get() = Polyline.decode(polyline)
+/** On a machine from the Cardio card (treadmill, bike, rower…): no route. */
+val RecordedActivity.isIndoor: Boolean get() = indoor == true || activityType.isMachine
 
 /** Seconds per km, null when there's no meaningful distance yet. */
 val RecordedActivity.paceSecondsPerKm: Double?
@@ -39,7 +60,7 @@ val RecordedActivity.speedKmh: Double
 
 /** Default title: "Morning Run", "Ski day"… */
 val RecordedActivity.displayTitle: String
-    get() = title?.takeIf { it.isNotBlank() } ?: ActivityFormat.defaultTitle(activityType, startedAt)
+    get() = title?.takeIf { it.isNotBlank() } ?: ActivityFormat.defaultTitle(activityType, startedAt, isIndoor)
 
 object ActivityFormat {
     fun distance(meters: Double): String {
@@ -79,8 +100,12 @@ object ActivityFormat {
     fun cadence(steps: Int, movingSeconds: Int): String? =
         if (movingSeconds >= 60) String.format(Locale.US, "%.0f", steps / (movingSeconds / 60.0)) else null
 
-    fun defaultTitle(type: ActivityType, startedAt: Long): String {
+    fun defaultTitle(type: ActivityType, startedAt: Long, indoor: Boolean = false): String {
         if (type.isSlope) return tr(if (type == ActivityType.Ski) "Ski day" else "Snowboard day")
+        if (indoor || type.isMachine) return tr(when (type) {
+            ActivityType.Walk -> "Treadmill walk"; ActivityType.Run -> "Treadmill run"; ActivityType.Ride -> "Indoor ride"
+            ActivityType.Row -> "Rowing"; ActivityType.Elliptical -> "Elliptical"; else -> "Stair climber"
+        })
         val hour = Instant.ofEpochMilli(startedAt).atZone(ZoneId.systemDefault()).hour
         val part = when (hour) {
             in 5..11 -> "Morning"
@@ -94,6 +119,8 @@ object ActivityFormat {
     /** The one number for a card pill: pace for runs / walks, speed for rides, runs for slopes. */
     fun headline(a: RecordedActivity): String {
         a.slopes?.let { return if (it.runCount == 1) tr("1 run") else com.vasilisneo.trackstar.ui.i18n.trf("%s runs", it.runCount) }
+        // A machine with no distance: the time.
+        if (a.isIndoor && a.distanceMeters < 1) return duration(a.movingSeconds)
         return if (a.activityType.usesPace) "${pace(a.paceSecondsPerKm)} /km" else "${speed(a.speedKmh)} km/h"
     }
 }
