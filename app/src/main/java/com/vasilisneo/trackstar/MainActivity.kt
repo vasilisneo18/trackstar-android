@@ -564,6 +564,9 @@ class MainActivity : ComponentActivity() {
                         composable("settings_app_settings") {
                             AppSettingsScreen(onBackClick = { navController.popBackStack() })
                         }
+                        composable("settings_devices") {
+                            com.vasilisneo.trackstar.ui.screens.main.settings.DevicesScreen(onBackClick = { navController.popBackStack() })
+                        }
                         composable("settings_about") {
                             AboutScreen(onBackClick = { navController.popBackStack() })
                         }

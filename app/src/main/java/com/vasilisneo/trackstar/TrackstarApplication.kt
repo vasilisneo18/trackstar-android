@@ -31,6 +31,7 @@ class TrackstarApplication : Application() {
         // Bring up the local cache (Room) and connectivity tracking before any screen/repository
         // runs, so cache-then-network reads and the offline banner work from the first frame.
         com.vasilisneo.trackstar.ui.i18n.I18n.init(this)
+        com.vasilisneo.trackstar.data.auth.DeviceIdentity.init(this)
         LocalStore.init(this)
         com.vasilisneo.trackstar.data.workout.WorkoutSounds.init(this)
         com.vasilisneo.trackstar.data.activity.ActivityStore.init(this)

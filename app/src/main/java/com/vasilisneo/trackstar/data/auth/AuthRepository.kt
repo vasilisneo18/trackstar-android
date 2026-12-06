@@ -23,7 +23,9 @@ class AuthRepository(private val tokenStore: TokenStore) {
 
     suspend fun login(email: String, password: String): ApiResult<AuthResponse> {
         val cleanEmail = email.trim().lowercase()
-        val result = withDeviceLimitPrompt { replace -> apiCall { api.login(LoginRequest(cleanEmail, password, replaceOldest = replace)) } }
+        val result = withDeviceLimitPrompt { oldest, session ->
+            apiCall { api.login(LoginRequest(cleanEmail, password, replaceOldest = oldest, replaceSessionId = session)) }
+        }
         if (result is ApiResult.Success) {
             tokenStore.save(result.data)
             com.vasilisneo.trackstar.data.billing.BillingManager.logIn(result.data.userId)
@@ -65,8 +67,8 @@ class AuthRepository(private val tokenStore: TokenStore) {
         lastName: String?,
         email: String?,
     ): ApiResult<AuthResponse> {
-        val result = withDeviceLimitPrompt { replace ->
-            apiCall { api.social(SocialAuthRequest(provider, idToken, firstName, lastName, email, replaceOldest = replace)) }
+        val result = withDeviceLimitPrompt { oldest, session ->
+            apiCall { api.social(SocialAuthRequest(provider, idToken, firstName, lastName, email, replaceOldest = oldest, replaceSessionId = session)) }
         }
         if (result is ApiResult.Success) {
             tokenStore.save(result.data)
@@ -76,12 +78,21 @@ class AuthRepository(private val tokenStore: TokenStore) {
         return result
     }
 
-    /** All three device slots taken (409): ask first, then log in again replacing the oldest. */
-    private suspend fun withDeviceLimitPrompt(call: suspend (replaceOldest: Boolean?) -> ApiResult<AuthResponse>): ApiResult<AuthResponse> {
-        val first = call(null)
+    /** All three device slots taken (409 DEVICE_LIMIT): ask which device to log out, then log in
+     *  again replacing it (or the oldest, when an older server sends no list). */
+    private suspend fun withDeviceLimitPrompt(
+        call: suspend (replaceOldest: Boolean?, replaceSessionId: String?) -> ApiResult<AuthResponse>,
+    ): ApiResult<AuthResponse> {
+        val first = call(null, null)
         if (first !is ApiResult.Error || first.code != 409) return first
-        if (!DeviceLimitPrompt.confirm()) return ApiResult.Error(com.vasilisneo.trackstar.ui.i18n.tr("Not logged in."))
-        return call(true)
+        val devices = first.body?.let {
+            runCatching { NetworkClient.gson.fromJson(it, com.vasilisneo.trackstar.data.api.DeviceLimitResponse::class.java) }.getOrNull()
+        }?.devices.orEmpty()
+        return when (val choice = DeviceLimitPrompt.choose(devices)) {
+            null -> ApiResult.Error(com.vasilisneo.trackstar.ui.i18n.tr("Not logged in."))
+            is DeviceLimitPrompt.Choice.Device -> call(null, choice.sessionId)
+            DeviceLimitPrompt.Choice.Oldest -> call(true, null)
+        }
     }
 
     suspend fun forgotPassword(email: String): ApiResult<MessageResponse> =

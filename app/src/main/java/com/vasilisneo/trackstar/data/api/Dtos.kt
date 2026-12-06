@@ -8,13 +8,18 @@ import com.google.gson.annotations.SerializedName
 data class CheckEmailRequest(val email: String)
 data class CheckEmailResponse(val exists: Boolean)
 
-// checkDevices: warn before this log-in logs out the oldest device (409 → DeviceLimitPrompt →
-// again with replaceOldest).
+// checkDevices: warn before this log-in logs out a device (409 DEVICE_LIMIT → DeviceLimitPrompt →
+// again with the device chosen, replaceSessionId, or replaceOldest). deviceId / deviceName / platform
+// say which device is logging in (DeviceIdentity), so it keeps its own place and can be listed.
 data class LoginRequest(
     val email: String,
     val password: String,
     val checkDevices: Boolean? = true,
     val replaceOldest: Boolean? = null,
+    val replaceSessionId: String? = null,
+    val deviceId: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.id,
+    val deviceName: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.name,
+    val platform: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.PLATFORM,
 )
 
 data class RegisterRequest(
@@ -28,6 +33,9 @@ data class RegisterRequest(
     val height: Double?,
     val weight: Double?,
     val country: String?,
+    val deviceId: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.id,
+    val deviceName: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.name,
+    val platform: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.PLATFORM,
 )
 
 data class AuthResponse(
@@ -53,7 +61,30 @@ data class SocialAuthRequest(
     val email: String?,
     val checkDevices: Boolean? = true,
     val replaceOldest: Boolean? = null,
+    val replaceSessionId: String? = null,
+    val deviceId: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.id,
+    val deviceName: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.name,
+    val platform: String = com.vasilisneo.trackstar.data.auth.DeviceIdentity.PLATFORM,
 )
+
+/** A device logged in to the account (Settings › Devices, and the DEVICE_LIMIT chooser). */
+data class SignedInDevice(
+    val id: String,
+    val deviceName: String?,
+    val platform: String?,
+    val signedInAt: Long = 0,
+    val lastActiveAt: Long = 0,
+    /** This device. */
+    val current: Boolean? = null,
+) {
+    val displayName: String
+        get() = deviceName?.takeIf { it.isNotBlank() } ?: when (platform) {
+            "ios" -> "iPhone"; "android" -> "Android phone"; else -> com.vasilisneo.trackstar.ui.i18n.tr("Unknown device")
+        }
+}
+
+/** 409 DEVICE_LIMIT: every slot is taken; the devices to choose from. */
+data class DeviceLimitResponse(val code: String?, val devices: List<SignedInDevice>?)
 
 data class RefreshRequest(val refreshToken: String)
 

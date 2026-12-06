@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +76,8 @@ fun SettingsScreen(
                     NavRow(Icons.Filled.Palette, "Appearance") { onOpenDetail("appearance") }
                     RowDivider()
                     NavRow(Icons.Filled.Tune, "App Settings") { onOpenDetail("app_settings") }
+                    RowDivider()
+                    NavRow(Icons.Filled.PhoneAndroid, "Devices") { onOpenDetail("devices") }
                     RowDivider()
                     NavRow(Icons.Filled.Info, "About") { onOpenDetail("about") }
                 }

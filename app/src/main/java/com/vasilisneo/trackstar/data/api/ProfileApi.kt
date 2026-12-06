@@ -11,6 +11,14 @@ interface ProfileApi {
     @GET("profile")
     suspend fun getProfile(): Response<ProfileResponse>
 
+    /** The devices logged in to this account; `deviceId` marks this one. */
+    @GET("profile/devices")
+    suspend fun devices(@retrofit2.http.Query("deviceId") deviceId: String): Response<List<SignedInDevice>>
+
+    /** Logs one of them out. */
+    @retrofit2.http.DELETE("profile/devices/{id}")
+    suspend fun signOutDevice(@retrofit2.http.Path("id") id: String): Response<MessageResponse>
+
     // Partial update — only non-null fields are applied server-side (UserService.updateProfile).
     @PUT("profile")
     suspend fun updateProfile(@Body request: UpdateProfileRequest): Response<ProfileResponse>

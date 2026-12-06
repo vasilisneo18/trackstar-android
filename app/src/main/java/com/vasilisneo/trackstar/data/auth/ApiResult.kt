@@ -12,8 +12,9 @@ sealed interface ApiResult<out T> {
     // `offline` is true only for connectivity failures (no network) — repositories fall back to the
     // local cache in that case, but NOT on real server/business errors (4xx/5xx), so stale data is
     // never shown in place of a legitimate error.
-    // `code` is the HTTP status when the server answered.
-    data class Error(val message: String, val offline: Boolean = false, val code: Int? = null) : ApiResult<Nothing> {
+    // `code` is the HTTP status when the server answered; `body` the raw error body (for errors
+    // that carry more than a message, e.g. DEVICE_LIMIT's devices).
+    data class Error(val message: String, val offline: Boolean = false, val code: Int? = null, val body: String? = null) : ApiResult<Nothing> {
         /** The login was rejected — the request can succeed after signing in again. */
         val signedOut: Boolean get() = code != null && AuthTokenHolder.isSignedOutStatus(code)
     }
@@ -65,7 +66,8 @@ suspend fun <T> apiCall(block: suspend () -> Response<T>): ApiResult<T> {
         if (response.isSuccessful && body != null) {
             ApiResult.Success(body)
         } else {
-            ApiResult.Error(parseError(response), code = response.code())
+            val raw = runCatching { response.errorBody()?.string() }.getOrNull()
+            ApiResult.Error(parseError(response, raw), code = response.code(), body = raw)
         }
     } catch (e: IOException) {
         ApiResult.Error("No internet connection. Please try again.", offline = true)
@@ -74,8 +76,7 @@ suspend fun <T> apiCall(block: suspend () -> Response<T>): ApiResult<T> {
     }
 }
 
-private fun parseError(response: Response<*>): String {
-    val raw = runCatching { response.errorBody()?.string() }.getOrNull()
+private fun parseError(response: Response<*>, raw: String?): String {
     val parsed = raw?.let { runCatching { NetworkClient.gson.fromJson(it, MessageResponse::class.java) }.getOrNull() }
     return parsed?.message?.takeIf { it.isNotBlank() } ?: when (response.code()) {
         401 -> "Incorrect email or password."
