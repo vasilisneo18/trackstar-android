@@ -476,25 +476,28 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
         onDispose { if (ActivityRecorder.snapshot.value.state == ActivityRecorder.State.Idle) ActivityRecorder.cancel() }
     }
 
+    // Finish saves it straight away (and to Health Connect); the summary can delete it.
+    val health = remember { HealthConnectManager(context) }
+    val healthScope = rememberCoroutineScope()
+    val hcLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { _ ->
+        finished?.let { healthScope.launch { health.saveWorkout(it) } }
+    }
+    fun finish() {
+        val done = ActivityRecorder.finish() ?: run { onClose(); return }
+        ActivityStore.save(done)
+        if (health.isAvailable) healthScope.launch {
+            if (health.hasWorkoutPermission()) health.saveWorkout(done) else hcLauncher.launch(health.workoutPermissions)
+        }
+        ActivityRecorder.cancel()
+        finished = done
+    }
+
     FullScreenDialog(onDismissRequest = {}) {
         val done = finished
         if (done != null) {
-            val health = remember { HealthConnectManager(context) }
-            val scope = rememberCoroutineScope()
-            val hcLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { _ ->
-                scope.launch { health.saveWorkout(done) }
-            }
             ActivityDetailContent(
-                activity = done, isNew = true,
-                onSave = {
-                    ActivityStore.save(done)
-                    if (health.isAvailable) scope.launch {
-                        if (health.hasWorkoutPermission()) health.saveWorkout(done) else hcLauncher.launch(health.workoutPermissions)
-                    }
-                    ActivityRecorder.cancel()
-                    onClose()
-                },
-                onDiscard = { ActivityRecorder.cancel(); onClose() },
+                activity = done, justFinished = true,
+                onDelete = { ActivityStore.delete(done); onClose() }, onClose = onClose,
             )
         } else {
             RecorderContent(
@@ -512,7 +515,7 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
                     }, snapshot.type.raw).apply()
                     ActivityRecorder.start()
                 },
-                onFinish = { finished = ActivityRecorder.finish() ?: run { onClose(); null } },
+                onFinish = { finish() },
             )
         }
         if (confirmDiscard) {
@@ -783,14 +786,15 @@ fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 fun ActivityDetailDialog(activity: RecordedActivity, onClose: () -> Unit) {
     AppSheet(onDismissRequest = onClose) {
-        ActivityDetailContent(activity = activity, isNew = false, onDelete = { ActivityStore.delete(activity); onClose() }, onClose = onClose)
+        ActivityDetailContent(activity = activity, onDelete = { ActivityStore.delete(activity); onClose() }, onClose = onClose)
     }
 }
 
 @Composable
 fun ActivityDetailContent(
-    activity: RecordedActivity, isNew: Boolean,
-    onSave: (() -> Unit)? = null, onDiscard: (() -> Unit)? = null,
+    activity: RecordedActivity,
+    /** Opened by Finish: asks to share it with a community while it's fresh. */
+    justFinished: Boolean = false,
     onDelete: (() -> Unit)? = null, onClose: (() -> Unit)? = null,
     mapOverlay: (@Composable (CameraPositionState) -> Unit)? = null,
 ) {
@@ -817,6 +821,7 @@ fun ActivityDetailContent(
     var shown by remember(activity.clientId) { mutableStateOf(activity) }
     var adjustingDistance by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var promptClosed by remember { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(activity.clientId) {
         if (indoor) return@LaunchedEffect
@@ -866,7 +871,7 @@ fun ActivityDetailContent(
     val camera = rememberCameraPositionState()
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 76.dp, bottom = if (isNew) 120.dp else 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 76.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(top = LocalBarInsets.current.top)
         ) {
@@ -913,7 +918,7 @@ fun ActivityDetailContent(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Tap the name (saved activities) to rename it.
-                    val canRename = !isNew && onDelete != null
+                    val canRename = onDelete != null
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = if (canRename) Modifier.clip(RoundedCornerShape(8.dp)).clickable { renaming = true } else Modifier) {
                         Icon(activity.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
@@ -941,7 +946,7 @@ fun ActivityDetailContent(
                         addAll(stepTiles(steps, shown.movingSeconds))
                     })
                 }
-                if (!isNew && onDelete != null) item {
+                if (onDelete != null) item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f))
@@ -960,6 +965,8 @@ fun ActivityDetailContent(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(18.dp))
                     }
                 }
+                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                    onClose = { promptClosed = true }) }
                 if (shown.splits.orEmpty().isNotEmpty()) item { SplitsSection(shown) }
             } else if (slopes != null) {
                 item {
@@ -972,6 +979,8 @@ fun ActivityDetailContent(
                         Triple(ActivityFormat.duration(slopes.liftSeconds), null, "On lifts"),
                     ))
                 }
+                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                    onClose = { promptClosed = true }) }
                 if (slopes.runs.isNotEmpty()) item { SlopeRunsSection(activity, runPistes, convention) }
             } else if (activity.activityType == ActivityType.Hike) {
                 // Hikes lead with the climb: up, down and the highest point, then pace.
@@ -986,6 +995,8 @@ fun ActivityDetailContent(
                         addAll(stepTiles(steps, activity.movingSeconds))
                     })
                 }
+                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                    onClose = { promptClosed = true }) }
                 activity.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
                     item { ElevationProfileCard(profile, activity.elevationGainMeters, activity.elevationLossMeters) }
                 }
@@ -1000,53 +1011,44 @@ fun ActivityDetailContent(
                         Triple("${activity.elevationGainMeters.toInt()}", "m", "Elevation gain"),
                     ) + stepTiles(steps, activity.movingSeconds))
                 }
+                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                    onClose = { promptClosed = true }) }
                 activity.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
                     item { ElevationProfileCard(profile, activity.elevationGainMeters, activity.elevationLossMeters) }
                 }
                 val splits = activity.splits.orEmpty()
                 if (splits.isNotEmpty()) item { SplitsSection(activity) }
             }
-            // Out of the way at the bottom, so it isn't tapped by accident next to Share.
-            if (!isNew && onDelete != null) {
+            // Quiet, at the very bottom, so it isn't tapped by accident (it still asks first).
+            if (onDelete != null) {
                 item {
-                    Row(
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill)
-                            .clickable { confirmDelete = true }.padding(vertical = 15.dp)
-                    ) {
-                        Icon(Icons.Filled.DeleteOutline, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Delete activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF453A))
+                    Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Delete activity", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFF453A).copy(alpha = 0.8f),
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmDelete = true }
+                                .padding(horizontal = 16.dp, vertical = 10.dp))
                     }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = LocalBarInsets.current.top).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            if (isNew) RoundButton(Icons.Filled.DeleteOutline, tr("Discard")) { onDiscard?.invoke() }
-            else RoundButton(Icons.Filled.ExpandMore, tr("Close")) { onClose?.invoke() }
+            RoundButton(Icons.Filled.ExpandMore, tr("Close")) { onClose?.invoke() }
             Spacer(Modifier.weight(1f))
-            // One Share button: post it to a community (saved activities), or share the picture.
-            // The icon swaps for a loading circle while the image is drawn.
-            Box {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
-                    .clickable { if (isNew) share() else shareChoice = true },
-                    contentAlignment = Alignment.Center) {
-                    if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
-                    else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = shareChoice, onDismissRequest = { shareChoice = false }) {
-                    com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Post to a community", Icons.Filled.Public) { shareChoice = false; communityGate.require { posting = true } }
-                    com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Share as image", Icons.Filled.IosShare) { shareChoice = false; share() }
-                }
+            // One Share button: post it to a community, or share the picture. The icon swaps for a
+            // loading circle while the image is drawn.
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                .clickable { shareChoice = true },
+                contentAlignment = Alignment.Center) {
+                if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
+                else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
-        if (isNew) {
-            Box(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = LocalBarInsets.current.bottom).padding(16.dp)
-                    .height(54.dp).clip(RoundedCornerShape(50)).background(TrackstarAccent).clickable { onSave?.invoke() },
-                contentAlignment = Alignment.Center
-            ) { Text("Save activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
-        }
+        if (shareChoice) ShareActivitySheet(
+            onPick = { community ->
+                shareChoice = false
+                if (community) communityGate.require { posting = true } else share()
+            },
+            onDismiss = { shareChoice = false },
+        )
         if (adjustingDistance) {
             var draft by remember { mutableStateOf(if (shown.distanceMeters < 1) "" else String.format(java.util.Locale.US, "%.2f", shown.distanceMeters / 1000)) }
             val km = draft.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 200 }
@@ -1277,4 +1279,61 @@ private fun niceStep(raw: Double): Double {
     val mag = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(raw)))
     val f = raw / mag
     return mag * when { f <= 1 -> 1.0; f <= 2 -> 2.0; f <= 5 -> 5.0; else -> 10.0 }
+}
+
+/** Right after Finish, under the stats: share it with a community (or close the card). */
+@Composable
+private fun FinishPrompt(onShare: () -> Unit, onClose: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TrackstarAccent).clickable(onClick = onShare)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp).padding(end = 22.dp)) {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Public, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Nice work! Share it with your community", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text("Let them see your route and cheer you on.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(30.dp).clip(CircleShape).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Close, tr("Close"), tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
+        }
+    }
+}
+
+/** Share: post it to a community (first, filled), or the picture out of the app. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ShareActivitySheet(onPick: (community: Boolean) -> Unit, onDismiss: () -> Unit) {
+    com.vasilisneo.trackstar.ui.components.TrackstarBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF12121C)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Share activity", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(bottom = 4.dp))
+            ShareOption(Icons.Filled.Public, "Post to a community", "Your communities see it in their feed and can like and comment.",
+                filled = true) { onPick(true) }
+            ShareOption(Icons.Filled.IosShare, "Share image", "Instagram, WhatsApp, Messages…", filled = false) { onPick(false) }
+        }
+    }
+}
+
+@Composable
+private fun ShareOption(icon: ImageVector, title: String, subtitle: String, filled: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(if (filled) TrackstarAccent else Color.White.copy(alpha = 0.07f)).clickable(onClick = onClick).padding(14.dp),
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(if (filled) Color.White.copy(alpha = 0.18f) else TrackstarAccent.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (filled) Color.White else TrackstarAccent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = if (filled) 0.8f else 0.5f))
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+    }
 }
