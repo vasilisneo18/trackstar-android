@@ -22,6 +22,10 @@ interface ActivityApi {
     suspend fun delete(@Path("clientId") clientId: String): Response<Map<String, String>>
 
     /** Fallback for the static piste tiles: the backend's cached Overpass query (tile = floor(deg × 10)). */
+    /** Popular routes I can see, nearest first when lat / lng are given. */
+    @GET("routes")
+    suspend fun routes(@Query("lat") lat: Double?, @Query("lng") lng: Double?): Response<List<com.vasilisneo.trackstar.data.activity.PopularRoute>>
+
     @GET("pistes/tile")
     suspend fun pisteTile(@Query("lat") lat: Int, @Query("lon") lon: Int): Response<com.vasilisneo.trackstar.data.activity.PisteTile>
 

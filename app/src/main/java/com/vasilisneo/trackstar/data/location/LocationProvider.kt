@@ -25,6 +25,13 @@ class LocationProvider(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** Where the phone last was (no prompt, no fresh fix); null without permission or a fix. */
+    @SuppressLint("MissingPermission")
+    suspend fun lastKnown(): Pair<Double, Double>? {
+        if (!hasPermission()) return null
+        return runCatching { client.lastLocation.await() }.getOrNull()?.let { it.latitude to it.longitude }
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun currentLocation(): Result {
         if (!hasPermission()) return Result.Error("Location permission is needed to check in at a gym.")

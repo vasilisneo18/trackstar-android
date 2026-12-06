@@ -276,7 +276,7 @@ fun boundsOf(points: List<LatLng>): LatLngBounds? {
 /** Full-width card: map backdrop, "Activity" + km this week; tap to record. Groups in the corner. */
 @Composable
 fun ActivityHomeCard(date: LocalDate, onRecord: () -> Unit, onGroups: (() -> Unit)? = null, modifier: Modifier = Modifier,
-                     onLongPress: (() -> Unit)? = null, preview: Boolean = false) {
+                     onLongPress: (() -> Unit)? = null, preview: Boolean = false, onRoutes: (() -> Unit)? = null) {
     val all by ActivityStore.activities.collectAsState()
     val loaded by ActivityStore.hasLoaded.collectAsState()
     // In Add widget only, when nothing's been recorded outdoors yet (slopes and machines have their own tiles).
@@ -311,8 +311,9 @@ fun ActivityHomeCard(date: LocalDate, onRecord: () -> Unit, onGroups: (() -> Uni
         if (intro) RecordTileIntro(
             "Record runs, walks and rides with GPS, and see your route, pace and splits.",
             com.vasilisneo.trackstar.ui.components.SampleSession.activity)
-        else if (onGroups != null) {
-            CornerButton(Icons.Filled.Groups, tr("Groups"), modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp), onClick = onGroups)
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
+            if (onRoutes != null) CornerButton(Icons.Filled.Route, tr("Routes"), onClick = onRoutes)
+            if (onGroups != null) CornerButton(Icons.Filled.Groups, tr("Groups"), onClick = onGroups)
         }
     }
 }
@@ -1131,7 +1132,7 @@ private fun stepTiles(steps: Int?, movingSeconds: Int): List<Triple<String, Stri
 }
 
 @Composable
-private fun TileGrid(tiles: List<Triple<String, String?, String>>) {
+internal fun TileGrid(tiles: List<Triple<String, String?, String>>) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

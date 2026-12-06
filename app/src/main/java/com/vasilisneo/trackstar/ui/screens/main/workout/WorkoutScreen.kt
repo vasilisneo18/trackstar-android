@@ -214,6 +214,7 @@ fun WorkoutScreen(
     val showSlopesWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowSlopes", true)
     var showResorts by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
+    var showRoutes by remember { mutableStateOf(false) }
     // Hiking: the card records a hike; its map button opens the trail browser ("Hike this" → guide).
     val showHikingWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowHiking", true)
     var showTrails by remember { mutableStateOf(false) }
@@ -234,6 +235,7 @@ fun WorkoutScreen(
         }
     }
     val recordActivity = {
+        hikeGuide = null
         record(com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run")), false)
     }
     val openCardio = {
@@ -393,13 +395,14 @@ fun WorkoutScreen(
                 if (half) com.vasilisneo.trackstar.ui.screens.main.StepsHalfTile(date = selectedDate)
                 else com.vasilisneo.trackstar.ui.screens.main.DailyStepsCard(date = selectedDate)
             HomeWidget.Activity -> com.vasilisneo.trackstar.ui.screens.main.activity.ActivityHomeCard(date = selectedDate,
-                onRecord = recordActivity, onGroups = { showGroups = true }, onLongPress = openMenu)
+                onRecord = recordActivity, onGroups = { showGroups = true }, onLongPress = openMenu,
+                onRoutes = { showRoutes = true })
             HomeWidget.Activities ->
                 if (dayActivities.isEmpty()) ActivitiesPlaceholder()
                 else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselCard(dayActivities, onOpen = { openedActivity = it })
             HomeWidget.Slopes -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(
                 date = selectedDate, lastType = lastSlopeType(),
-                onRecord = { record(lastSlopeType(), false) },
+                onRecord = { hikeGuide = null; record(lastSlopeType(), false) },
                 // Resort and trail maps are paid — Free gets the upgrade screen.
                 onResorts = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showResorts = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
                 onGroups = { showGroups = true },
@@ -745,12 +748,23 @@ fun WorkoutScreen(
             // The recording keeps going (GPS, notification, live sharing); the live card brings it back.
             onMinimize = { recordActivityType = null },
             indoor = recordIndoor,
-            guide = if (type == com.vasilisneo.trackstar.data.activity.ActivityType.Hike) hikeGuide else null)
+            // A trail (hikes) or a popular route to follow, when one was picked.
+            guide = hikeGuide)
     }
     if (showTrails) {
         com.vasilisneo.trackstar.ui.screens.main.activity.TrailsDialog(
             onClose = { showTrails = false },
             onHike = { route -> showTrails = false; hikeGuide = route; record(com.vasilisneo.trackstar.data.activity.ActivityType.Hike, false) },
+        )
+    }
+    if (showRoutes) {
+        com.vasilisneo.trackstar.ui.screens.main.activity.RoutesDialog(
+            onClose = { showRoutes = false },
+            onStart = { route ->
+                showRoutes = false
+                hikeGuide = com.vasilisneo.trackstar.data.activity.RouteStore.guide(route)
+                record(route.activityType, false)
+            },
         )
     }
     if (showGroups) {
@@ -759,7 +773,7 @@ fun WorkoutScreen(
     if (showResorts) {
         com.vasilisneo.trackstar.ui.screens.main.activity.ResortsDialog(
             onClose = { showResorts = false },
-            onRecord = { showResorts = false; record(lastSlopeType(), false) },
+            onRecord = { showResorts = false; hikeGuide = null; record(lastSlopeType(), false) },
         )
     }
     openedActivity?.let { a ->
