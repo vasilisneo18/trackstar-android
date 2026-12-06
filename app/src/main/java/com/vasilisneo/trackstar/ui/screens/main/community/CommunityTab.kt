@@ -69,7 +69,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -249,7 +248,7 @@ private fun RefreshingList(onRefresh: suspend () -> Unit, onNearEnd: (() -> Unit
         } }
         LaunchedEffect(nearEnd) { if (nearEnd) onNearEnd() }
     }
-    PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+    com.vasilisneo.trackstar.ui.components.LogoPullToRefreshBox(isRefreshing = refreshing, onRefresh = {
         refreshing = true
         scope.launch { onRefresh(); refreshing = false }
     }, modifier = Modifier.fillMaxSize()) {

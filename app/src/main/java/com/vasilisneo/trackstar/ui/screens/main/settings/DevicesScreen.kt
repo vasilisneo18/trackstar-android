@@ -45,13 +45,19 @@ fun DevicesScreen(onBackClick: () -> Unit = {}) {
     var loggingOut by remember { mutableStateOf<SignedInDevice?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
+    var refreshing by remember { mutableStateOf(false) }
+    suspend fun load() {
         when (val r = apiCall { NetworkClient.profileApi.devices(DeviceIdentity.id) }) {
             is ApiResult.Success -> devices = r.data
             is ApiResult.Error -> { if (devices == null) devices = emptyList(); error = r.message }
         }
     }
+    LaunchedEffect(Unit) { load() }
 
+    com.vasilisneo.trackstar.ui.components.LogoPullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+        refreshing = true
+        scope.launch { load(); refreshing = false }
+    }) {
     SettingsScaffold(title = "Devices", subtitle = "You can be logged in on up to 3 devices.", onBack = onBackClick) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val list = devices
@@ -63,6 +69,7 @@ fun DevicesScreen(onBackClick: () -> Unit = {}) {
                 }
             }
         }
+    }
     }
 
     loggingOut?.let { d ->

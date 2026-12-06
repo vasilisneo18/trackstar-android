@@ -152,13 +152,19 @@ fun GroupsDialog(onClose: () -> Unit, onUpgrade: () -> Unit) {
     val plan by com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.collectAsState()
     val canCreate = com.vasilisneo.trackstar.data.billing.FeatureGate.canCreateGroups(plan)
     LaunchedEffect(Unit) { GroupStore.refresh() }
+    var refreshing by remember { mutableStateOf(false) }
+    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
 
     AppSheet(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().trackstarBackground()) {
+            com.vasilisneo.trackstar.ui.components.LogoPullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+                refreshing = true
+                refreshScope.launch { GroupStore.refresh(); refreshing = false }
+            }, modifier = Modifier.fillMaxSize().padding(top = LocalBarInsets.current.top + 60.dp)) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = LocalBarInsets.current.top + 72.dp, bottom = LocalBarInsets.current.bottom + 40.dp)
+                    .padding(top = 12.dp, bottom = LocalBarInsets.current.bottom + 40.dp)
                     .padding(horizontal = 16.dp)
             ) {
                 Text("Groups", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -179,6 +185,7 @@ fun GroupsDialog(onClose: () -> Unit, onUpgrade: () -> Unit) {
                     }
                 }
                 groups.forEach { g -> GroupRow(g) { opened = g } }
+            }
             }
             Row(Modifier.fillMaxWidth().padding(top = LocalBarInsets.current.top).padding(horizontal = 20.dp, vertical = 14.dp)) {
                 RoundButton(Icons.Filled.Close, tr("Close"), onClose)

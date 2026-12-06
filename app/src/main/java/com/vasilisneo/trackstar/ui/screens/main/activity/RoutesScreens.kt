@@ -69,6 +69,7 @@ import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 import com.vasilisneo.trackstar.ui.theme.trackstarBackground
+import kotlinx.coroutines.launch
 
 /** The routes list; `onStart` records along the picked route. */
 @Composable
@@ -80,11 +81,14 @@ fun RoutesDialog(onClose: () -> Unit, onStart: (PopularRoute) -> Unit) {
     var query by remember { mutableStateOf("") }
     var type by remember { mutableStateOf<ActivityType?>(null) }
     var opened by remember { mutableStateOf<PopularRoute?>(null) }
-    LaunchedEffect(Unit) {
-        // Nearest first, when the phone knows where it is (no prompt from here).
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Nearest first, when the phone knows where it is (no prompt from here).
+    suspend fun load() {
         val here = com.vasilisneo.trackstar.data.location.LocationProvider(context).lastKnown()?.let { (lat, lng) -> LatLng(lat, lng) }
         RouteStore.refresh(context, here)
     }
+    LaunchedEffect(Unit) { load() }
     val q = query.trim().lowercase()
     val shown = routes.filter { r ->
         (type == null || r.activityType == type) &&
@@ -93,10 +97,14 @@ fun RoutesDialog(onClose: () -> Unit, onStart: (PopularRoute) -> Unit) {
 
     AppSheet(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().trackstarBackground()) {
+            com.vasilisneo.trackstar.ui.components.LogoPullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+                refreshing = true
+                scope.launch { load(); refreshing = false }
+            }, modifier = Modifier.fillMaxSize().padding(top = LocalBarInsets.current.top + 60.dp)) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = LocalBarInsets.current.top + 72.dp, bottom = LocalBarInsets.current.bottom + 40.dp)
+                    .padding(top = 12.dp, bottom = LocalBarInsets.current.bottom + 40.dp)
                     .padding(horizontal = 16.dp)
             ) {
                 Text("Routes", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -146,6 +154,7 @@ fun RoutesDialog(onClose: () -> Unit, onStart: (PopularRoute) -> Unit) {
                     }
                     else -> shown.forEach { r -> RouteRow(r, places) { opened = r } }
                 }
+            }
             }
             Row(Modifier.fillMaxWidth().padding(top = LocalBarInsets.current.top).padding(horizontal = 20.dp, vertical = 14.dp)) {
                 RoundButton(Icons.Filled.Close, tr("Close"), onClose)
