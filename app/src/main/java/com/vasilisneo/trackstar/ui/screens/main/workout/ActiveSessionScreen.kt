@@ -9,6 +9,7 @@ package com.vasilisneo.trackstar.ui.screens.main.workout
 
 import com.vasilisneo.trackstar.ui.components.LoadingLabel
 import com.vasilisneo.trackstar.ui.i18n.tr
+import androidx.compose.runtime.key
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,6 +93,8 @@ fun ActiveSessionScreen(
     var addingExercise by remember { mutableStateOf(false) }
     // A logged (or skipped) set being corrected.
     var editingSet by remember { mutableStateOf<ExerciseSet?>(null) }
+    // An exercise being corrected (a wrong weight, a set more or less) — logged sets stay.
+    var editingExercise by remember { mutableStateOf<ExerciseData?>(null) }
     // Completed exercises opened to show (and edit) their sets.
     var expandedCompleted by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -125,6 +128,7 @@ fun ActiveSessionScreen(
                                     loggedSetIds = viewModel.loggedSets.keys + viewModel.skippedSetIds,
                                     skippedSetIds = viewModel.skippedSetIds,
                                     onSkipExercise = { viewModel.skip(current.exercise.sets.orEmpty()) },
+                                    onEditExercise = { editingExercise = current.exercise },
                                     currentSetId = viewModel.currentSet?.id,
                                     isResting = viewModel.isResting,
                                     restAfterSetId = viewModel.currentRestSetId,
@@ -161,7 +165,13 @@ fun ActiveSessionScreen(
                             item { SectionLabel("Up next") }
                             items(upNext, key = { it.id }) { unit ->
                                 val (done, total) = viewModel.unitProgress(unit)
-                                UpNextRow(unit = unit, done = done, total = total)
+                                // Long-press an exercise coming up to correct it before getting there.
+                                if (unit is ExerciseDisplayUnit.Single) com.vasilisneo.trackstar.ui.components.IosContextMenu(
+                                    actions = listOf(com.vasilisneo.trackstar.ui.components.ContextMenuAction(tr("Edit exercise"), Icons.Filled.Edit) {
+                                        editingExercise = unit.exercise
+                                    }),
+                                ) { UpNextRow(unit = unit, done = done, total = total) }
+                                else UpNextRow(unit = unit, done = done, total = total)
                             }
                         }
                         val completed = viewModel.completedUnits
@@ -263,6 +273,16 @@ fun ActiveSessionScreen(
 
     // Cancel confirmation, mirroring iOS's "Leave Session?" alert — discarding loses progress,
     // so it's gated behind a destructive confirm rather than dismissing silently.
+    editingExercise?.let { exercise ->
+        key(exercise.id) {
+            com.vasilisneo.trackstar.ui.screens.main.plan.ExerciseEditorSheet(
+                existing = exercise,
+                onSave = { viewModel.editExercise(it); editingExercise = null },
+                onDelete = null,
+                onDismiss = { editingExercise = null },
+            )
+        }
+    }
     AddExerciseFlow(picking = addingExercise, onPickerClosed = { addingExercise = false }, onAdd = { viewModel.addExercise(it) })
 
     if (showExitDialog) {
@@ -369,7 +389,7 @@ private fun CurrentExerciseSection(
     exercise: ExerciseData, loggedSetIds: Set<String>, skippedSetIds: Set<String>, currentSetId: String?,
     isResting: Boolean, restAfterSetId: String?, restRow: @Composable (standalone: Boolean) -> Unit,
     loggedSets: Map<String, LoggedSet>,
-    onSetClick: (ExerciseSet) -> Unit, onSkipExercise: () -> Unit,
+    onSetClick: (ExerciseSet) -> Unit, onSkipExercise: () -> Unit, onEditExercise: () -> Unit,
 ) {
     val isDuration = exercise.sets?.firstOrNull()?.frequencyValue?.duration != null
     val sets = exercise.sets.orEmpty()
@@ -381,7 +401,7 @@ private fun CurrentExerciseSection(
                 Text(exercise.name ?: "Exercise", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("${exercise.sets.orEmpty().size} sets planned", fontSize = 14.sp, color = Color.White.copy(alpha = 0.4f))
             }
-            SkipExerciseMenu(label = "Skip exercise", onSkip = onSkipExercise)
+            SkipExerciseMenu(label = "Skip exercise", onSkip = onSkipExercise, onEdit = onEditExercise)
         }
 
         Column(
@@ -934,7 +954,7 @@ private fun formatElapsed(seconds: Int): String {
 
 /** "⋯" on the current exercise: skip all of its sets that aren't logged yet. */
 @Composable
-private fun SkipExerciseMenu(label: String, onSkip: () -> Unit) {
+private fun SkipExerciseMenu(label: String, onSkip: () -> Unit, onEdit: (() -> Unit)? = null) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Box {
         Box(
@@ -948,6 +968,11 @@ private fun SkipExerciseMenu(label: String, onSkip: () -> Unit) {
             Icon(Icons.Filled.MoreHoriz, contentDescription = tr(label), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onEdit != null) androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Edit exercise") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = { open = false; onEdit() },
+            )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(label) },
                 leadingIcon = { Icon(Icons.Filled.SkipNext, contentDescription = null) },

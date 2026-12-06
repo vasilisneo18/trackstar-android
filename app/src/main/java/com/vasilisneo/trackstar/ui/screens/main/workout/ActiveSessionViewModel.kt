@@ -222,7 +222,35 @@ class ActiveSessionViewModel(
     fun addExercise(exercise: ExerciseData) {
         exercises = exercises + exercise
         val p = planned ?: return
-        val updated = p.copy(exercises = p.exercises.orEmpty() + exercise)
+        savePlanned(p.copy(exercises = p.exercises.orEmpty() + exercise))
+    }
+
+    /** Corrects an exercise mid-session (a wrong weight, a set more or less). Sets keep their place
+     *  — set 1 stays set 1 — so what's already logged stays logged; only sets taken away lose their
+     *  logs. The planned session gets the change too. iOS: editExercise / onExerciseEdited. */
+    fun editExercise(edited: ExerciseData) {
+        val index = exercises.indexOfFirst { it.id == edited.id }
+        if (index < 0) return
+        val old = exercises[index].sets.orEmpty()
+        // The editor makes every set anew; give them back the ids the logs are kept under.
+        val newSets = edited.sets.orEmpty().mapIndexed { i, set -> old.getOrNull(i)?.id?.let { set.copy(id = it) } ?: set }
+        val removed = old.drop(newSets.size).mapNotNull { it.id }.toSet()
+        if (removed.isNotEmpty()) {
+            if (activeSetId in removed) activeSetId = null
+            if (durationSet?.id in removed) cancelDurationHelper()
+            loggedSets = loggedSets - removed
+            setNotes = setNotes - removed
+            skippedSetIds = skippedSetIds - removed
+        }
+        val fixed = edited.copy(sets = newSets)
+        exercises = exercises.toMutableList().also { it[index] = fixed }
+        val p = planned ?: return
+        val planExercises = p.exercises.orEmpty()
+        if (planExercises.none { it.id == fixed.id }) return
+        savePlanned(p.copy(exercises = planExercises.map { if (it.id == fixed.id) fixed else it }))
+    }
+
+    private fun savePlanned(updated: com.vasilisneo.trackstar.data.api.PlannedSessionResponse) {
         planned = updated
         scope.launch {
             val request = com.vasilisneo.trackstar.data.api.PlannedSessionRequest(
