@@ -274,7 +274,8 @@ internal fun TrackstarMenu(expanded: Boolean, onDismissRequest: () -> Unit, cont
 @Composable
 internal fun MenuItem(title: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
     val color = if (destructive) Color(0xFFFF453A) else Color.White
-    Row(Modifier.widthIn(min = 200.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+    // Fills the menu (as wide as its longest row) so every icon lines up on the right.
+    Row(Modifier.fillMaxWidth().widthIn(min = 200.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
