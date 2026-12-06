@@ -395,7 +395,8 @@ fun WorkoutScreen(
             HomeWidget.Book ->
                 if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
                 else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
-            HomeWidget.Diet -> DietDashboardCard(date = selectedDate)
+            HomeWidget.Diet -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = onOpenDiet, date = selectedDate,
+                half = half, onLongPress = openMenu)
             HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
                 onOpen = { showWeightDetail = true }, onLog = { showLogWeight = true }, half = half, onLongPress = openMenu)
             HomeWidget.Cardio -> Unit
@@ -759,7 +760,7 @@ fun WorkoutScreen(
                 "activity" -> com.vasilisneo.trackstar.ui.screens.main.activity.ActivityHomeCard(date = selectedDate, onRecord = {})
                 "hiking" -> com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(date = selectedDate, onRecord = {}, onTrails = {})
                 "slopes" -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(date = selectedDate, lastType = lastSlopeType(), onRecord = {}, onResorts = {})
-                "diet" -> DietDashboardCard()
+                "diet" -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = {}, date = selectedDate, preview = true)
                 "weight" -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(onOpen = {}, onLog = {})
                 "book" -> BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
             }
@@ -1182,37 +1183,6 @@ private fun BookSessionDashboardCard(
                     Text(if (slot.remaining == 1) tr("1 spot left") else trf("%s spots left", slot.remaining), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
                 }
             }
-        }
-    }
-}
-
-// Diet tool card for the Home dashboard — calorie ring (consumed / planned) + macros for the day
-// selected on Home, opening the full Diet screen on tap. Mirrors iOS's DietToolCard.
-@Composable
-private fun DietDashboardCard(
-    date: LocalDate = LocalDate.now(),
-    viewModel: com.vasilisneo.trackstar.ui.screens.main.diet.DietViewModel = viewModel(),
-) {
-    val accent = TrackstarAccent
-    val isToday = date == LocalDate.now()
-    val dayLabel = if (isToday) "Today" else date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-    // Prefer the plan published by whichever DietViewModel edited it last (the Diet screen has its
-    // own instance); read the day straight from the plan — viewModel.currentDay belongs to Diet.
-    val plan = com.vasilisneo.trackstar.ui.screens.main.diet.DietRefreshSignal.latestPlan ?: viewModel.weeklyPlan
-    val meals = plan[date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)].orEmpty()
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).loadingShimmer(!viewModel.hasFetched).padding(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Filled.Restaurant, null, tint = accent, modifier = Modifier.size(15.dp))
-            Text("Diet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
-            Text(dayLabel.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.35f), letterSpacing = 1.sp)
-        }
-        if (meals.isEmpty()) {
-            Text(trf("No meals planned for %s. Tap to plan your meals.", if (isToday) tr("today") else dayLabel), fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
-        } else {
-            com.vasilisneo.trackstar.ui.screens.main.diet.NutritionSummary(meals)
         }
     }
 }

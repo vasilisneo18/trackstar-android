@@ -9,8 +9,8 @@ enum class HomeWidget(val key: String) {
     Workout("workout"), Steps("steps"), Activity("activity"), Activities("activities"), Slopes("slopes"),
     Hiking("hiking"), Cardio("cardio"), Book("book"), Diet("diet"), Weight("weight");
 
-    /** Can sit half width beside another widget. The Diet card has no half variant on Android yet. */
-    val resizable: Boolean get() = this != Workout && this != Activities && this != Diet
+    /** Can sit half width beside another widget. */
+    val resizable: Boolean get() = this != Workout && this != Activities
 
     companion object {
         fun of(key: String): HomeWidget? = entries.firstOrNull { it.key == key }

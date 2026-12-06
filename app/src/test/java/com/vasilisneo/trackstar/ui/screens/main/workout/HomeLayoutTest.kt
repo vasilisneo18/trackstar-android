@@ -59,4 +59,9 @@ class HomeLayoutTest {
         assertEquals(listOf(Workout), l.rows[l.rowIndex(Workout)!!])
         assertEquals(listOf(Book), l.rows[l.rowIndex(Book)!!])
     }
+
+    @Test fun dietCanGoHalfWidth() {
+        val l = HomeLayout.default.move(Weight, Diet, HomeDropZone.Right, all)
+        assertEquals(listOf(Diet, Weight), l.rows[l.rowIndex(Diet)!!])
+    }
 }
