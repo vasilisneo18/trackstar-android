@@ -195,9 +195,12 @@ object ActivityRecorder {
         com.vasilisneo.trackstar.data.auth.SignOutGuard.hold(this)
         val s = _snapshot.value
         if (s.isIndoor) {
-            // No location service indoors (it's a location-type foreground service). The step sensor
-            // counts in hardware even while the app is in the background, and the time comes from the
-            // clock, so both catch up when it's back; the draft covers the app being closed.
+            // The same service as a health one, for the notification and to keep counting with the
+            // screen off. Without it (physical activity not allowed, Android 14+) the step sensor still
+            // counts in hardware and the time comes from the clock, so both catch up when the app is
+            // back; the draft covers the app being closed.
+            if (ActivityRecordingService.canRunIndoors(ctx))
+                ContextCompat.startForegroundService(ctx, Intent(ctx, ActivityRecordingService::class.java))
             if (s.usesStepCounter) startStepCounter(ctx)
             startTimer()
             return

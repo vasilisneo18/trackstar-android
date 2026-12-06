@@ -451,8 +451,13 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
     LaunchedEffect(Unit) {
         if (indoor) {
             ActivityRecorder.prepareIndoor(context, initialType)
-            if (initialType.indoorCountsSteps && Build.VERSION.SDK_INT >= 29 && !granted(Manifest.permission.ACTIVITY_RECOGNITION))
-                permissionLauncher.launch(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION))
+            // Physical activity for the step sensor and (every machine) the "Recording" notification —
+            // a health-type foreground service needs it; notifications to show it.
+            val needed = buildList {
+                if (Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACTIVITY_RECOGNITION)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }.filterNot { granted(it) }
+            if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
             return@LaunchedEffect
         }
         // Location to record; notifications for the "Recording" banner; physical activity for the

@@ -26,6 +26,8 @@
     <!-- Activity recording keeps going with the screen off through a location foreground service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Cardio (a machine indoors, no GPS) keeps its "Recording" notification through a health one. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <!-- Save recorded activities to Health Connect as exercise sessions. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
@@ -186,11 +188,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Keeps an activity recording (GPS) alive with the screen off. -->
+        <!-- Keeps an activity recording alive with the screen off: GPS outdoors (location), Cardio
+             indoors (health — steps and time). -->
         <service
             android:name=".data.activity.ActivityRecordingService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|health" />
 
         <!-- Receives FCM push messages (token refresh + incoming notifications). -->
         <service
