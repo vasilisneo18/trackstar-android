@@ -7,6 +7,9 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
@@ -164,5 +167,48 @@ class HealthConnectManager(private val context: Context) {
             }
             days.toList()
         }.getOrDefault(List(7) { 0 })
+    }
+
+    // MARK: Weight
+
+    /** Read + write body weight (the Weight widget saves weigh-ins and imports a smart scale's). */
+    val weightPermissions = setOf(
+        HealthPermission.getReadPermission(WeightRecord::class),
+        HealthPermission.getWritePermission(WeightRecord::class),
+    )
+
+    suspend fun hasWeightPermission(): Boolean {
+        val c = client ?: return false
+        return runCatching { c.permissionController.getGrantedPermissions().containsAll(weightPermissions) }
+            .getOrDefault(false)
+    }
+
+    /** Saves a weigh-in at noon on that day. Best effort — skipped without permission. */
+    suspend fun saveWeight(kg: Double, day: LocalDate) {
+        val c = client ?: return
+        if (!hasWeightPermission()) return
+        val zone = ZoneId.systemDefault()
+        val time = day.atTime(12, 0).atZone(zone).toInstant()
+        runCatching {
+            c.insertRecords(listOf(WeightRecord(time = time, zoneOffset = zone.rules.getOffset(time), weight = Mass.kilograms(kg))))
+        }
+    }
+
+    /** The last weigh-in of each day since `since`, by day. */
+    suspend fun weights(since: LocalDate): Map<LocalDate, Double> {
+        val c = client ?: return emptyMap()
+        if (!hasWeightPermission()) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        return runCatching {
+            val out = sortedMapOf<LocalDate, Double>()
+            var token: String? = null
+            do {
+                val resp = c.readRecords(ReadRecordsRequest(WeightRecord::class,
+                    timeRangeFilter = TimeRangeFilter.after(since.atStartOfDay(zone).toInstant()), pageToken = token))
+                resp.records.sortedBy { it.time }.forEach { out[it.time.atZone(zone).toLocalDate()] = it.weight.inKilograms }
+                token = resp.pageToken
+            } while (token != null)
+            out as Map<LocalDate, Double>
+        }.getOrDefault(emptyMap())
     }
 }

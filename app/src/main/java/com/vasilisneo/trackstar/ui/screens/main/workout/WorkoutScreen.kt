@@ -172,6 +172,10 @@ fun WorkoutScreen(
     val showWorkoutWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowWorkout", true)
     // GPS activities (run / walk / ride): the Activity card records; the day's activities follow.
     val showActivityWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowActivity", true)
+    // Weight & BMI progress: the card opens the progress page, + logs a weigh-in.
+    val showWeightWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowWeight", true)
+    var showWeightDetail by remember { mutableStateOf(false) }
+    var showLogWeight by remember { mutableStateOf(false) }
     var recordActivityType by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.ActivityType?>(null) }
     // A recording still going without its screen, or one the app was closed in the middle of (brought
     // back paused): open the recorder on it.
@@ -229,7 +233,7 @@ fun WorkoutScreen(
     // Month shown in the Today pill while the week wheel moves (null = show "Today").
     var monthPill by remember { mutableStateOf<String?>(null) }
     var showWidgetGallery by remember { mutableStateOf(false) }
-    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || (showBookSession && !showBookWidget.value)
+    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || !showWeightWidget.value || (showBookSession && !showBookWidget.value)
 
     val displaySessions = viewModel.displaySessions
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -286,8 +290,9 @@ fun WorkoutScreen(
         HomeWidget.Hiking -> hikingVisible
         HomeWidget.Book -> showBookSession && !isPast && showBookWidget.value
         HomeWidget.Diet -> showDietWidget.value
+        HomeWidget.Weight -> showWeightWidget.value
         // Not on Android yet.
-        HomeWidget.Cardio, HomeWidget.Weight -> false
+        HomeWidget.Cardio -> false
     }
 
     fun remove(w: HomeWidget) = when (w) {
@@ -298,7 +303,8 @@ fun WorkoutScreen(
         HomeWidget.Hiking -> showHikingWidget.value = false
         HomeWidget.Book -> showBookWidget.value = false
         HomeWidget.Diet -> showDietWidget.value = false
-        HomeWidget.Activities, HomeWidget.Cardio, HomeWidget.Weight -> Unit
+        HomeWidget.Weight -> showWeightWidget.value = false
+        HomeWidget.Activities, HomeWidget.Cardio -> Unit
     }
 
     // The day's workout — planned / completed / missed sessions, or the Plan session prompt.
@@ -390,7 +396,9 @@ fun WorkoutScreen(
                 if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
                 else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
             HomeWidget.Diet -> DietDashboardCard(date = selectedDate)
-            HomeWidget.Cardio, HomeWidget.Weight -> Unit
+            HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
+                onOpen = { showWeightDetail = true }, onLog = { showLogWeight = true }, half = half, onLongPress = openMenu)
+            HomeWidget.Cardio -> Unit
         }
     }
 
@@ -425,6 +433,7 @@ fun WorkoutScreen(
                     HomeWidget.Hiking -> { { hikeGuide = null; recordActivityType = com.vasilisneo.trackstar.data.activity.ActivityType.Hike } }
                     HomeWidget.Book -> onBookSession
                     HomeWidget.Diet -> onOpenDiet
+                    HomeWidget.Weight -> { { showWeightDetail = true } }
                     else -> { {} }
                 },
             ) { openMenu -> widgetView(w, half, openMenu) }
@@ -726,6 +735,9 @@ fun WorkoutScreen(
         com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDetailDialog(activity = a, onClose = { openedActivity = null })
     }
 
+    if (showWeightDetail) com.vasilisneo.trackstar.ui.screens.main.weight.WeightDetailSheet { showWeightDetail = false }
+    if (showLogWeight) com.vasilisneo.trackstar.ui.screens.main.weight.LogWeightSheet { showLogWeight = false }
+
     if (showWidgetGallery) {
         val hidden = buildList {
             if (!showWorkoutWidget.value) add(AddableWidget("workout") { showWorkoutWidget.value = true })
@@ -734,6 +746,7 @@ fun WorkoutScreen(
             if (!showSlopesWidget.value) add(AddableWidget("slopes") { showSlopesWidget.value = true })
             if (trailsEnabled && !showHikingWidget.value) add(AddableWidget("hiking") { showHikingWidget.value = true })
             if (!showDietWidget.value) add(AddableWidget("diet") { showDietWidget.value = true })
+            if (!showWeightWidget.value) add(AddableWidget("weight") { showWeightWidget.value = true })
             if (showBookSession && !showBookWidget.value) add(AddableWidget("book") { showBookWidget.value = true })
         }
         WidgetGallerySheet(
@@ -747,6 +760,7 @@ fun WorkoutScreen(
                 "hiking" -> com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(date = selectedDate, onRecord = {}, onTrails = {})
                 "slopes" -> com.vasilisneo.trackstar.ui.screens.main.activity.SlopesHomeCard(date = selectedDate, lastType = lastSlopeType(), onRecord = {}, onResorts = {})
                 "diet" -> DietDashboardCard()
+                "weight" -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(onOpen = {}, onLog = {})
                 "book" -> BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
             }
         }
