@@ -546,10 +546,10 @@ fun PostDetailScreen(
 
 /** Back button and a title, for the pages pushed inside the Community tab. */
 @Composable
-fun PageBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+fun PageBar(title: String, onBack: () -> Unit, titleAlpha: Float = 1f, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, tr("Back"), onClick = onBack)
-        RawText(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        RawText(title, color = Color.White.copy(alpha = titleAlpha), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { trailing() }
     }

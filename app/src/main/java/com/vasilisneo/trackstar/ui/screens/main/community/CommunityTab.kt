@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -237,10 +238,11 @@ private fun CommunityHome(
 /** A page that refreshes when pulled down; content scrolls under the floating tab bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RefreshingList(onRefresh: suspend () -> Unit, onNearEnd: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
+private fun RefreshingList(onRefresh: suspend () -> Unit, onNearEnd: (() -> Unit)? = null,
+                           list: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(), topPadding: androidx.compose.ui.unit.Dp = 8.dp,
+                           content: LazyListScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
-    val list = rememberLazyListState()
     if (onNearEnd != null) {
         val nearEnd by remember { derivedStateOf {
             val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -253,7 +255,7 @@ private fun RefreshingList(onRefresh: suspend () -> Unit, onNearEnd: (() -> Unit
         scope.launch { onRefresh(); refreshing = false }
     }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = tabBarContentBottomPadding()),
+            contentPadding = PaddingValues(top = topPadding, bottom = tabBarContentBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
@@ -655,37 +657,61 @@ fun CommunityDetailScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().trackstarBackground().statusBarsPadding()) {
-        PageBar(community?.name ?: "", onBack) {
-            community?.let { c ->
-                if (c.isMember) RoundIconButton(Icons.Outlined.Edit, tr("New post")) { gate.require { composing = true } }
-                if (c.inviteLink != null) RoundIconButton(Icons.Filled.PersonAdd, tr("Invite")) { showInvite = true }
-                Box {
-                    RoundIconButton(Icons.Filled.MoreHoriz, tr("More")) { menu = true }
-                    TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (c.isOwner) MenuItem("Edit community", Icons.Filled.Edit) { menu = false; editing = true }
-                        if (c.isMember) {
-                            MenuItem("Members", Icons.Filled.Groups) { menu = false; showMembers = true }
-                            MenuItem(if (c.notifyPosts) "Turn off post notifications" else "Notify me about new posts",
-                                if (c.notifyPosts) Icons.Filled.NotificationsOff else Icons.Filled.Notifications) {
-                                menu = false
-                                scope.launch { runCatching { CommunityStore.setNotifyPosts(c.id, !c.notifyPosts) }.getOrNull()?.let { community = it } }
-                            }
+    // The bar's buttons: new post, invite, and the ⋯ menu.
+    val communityActions: @Composable () -> Unit = {
+        community?.let { c ->
+            if (c.isMember) RoundIconButton(Icons.Outlined.Edit, tr("New post")) { gate.require { composing = true } }
+            if (c.inviteLink != null) RoundIconButton(Icons.Filled.PersonAdd, tr("Invite")) { showInvite = true }
+            Box {
+                RoundIconButton(Icons.Filled.MoreHoriz, tr("More")) { menu = true }
+                TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (c.isOwner) MenuItem("Edit community", Icons.Filled.Edit) { menu = false; editing = true }
+                    if (c.isMember) {
+                        MenuItem("Members", Icons.Filled.Groups) { menu = false; showMembers = true }
+                        MenuItem(if (c.notifyPosts) "Turn off post notifications" else "Notify me about new posts",
+                            if (c.notifyPosts) Icons.Filled.NotificationsOff else Icons.Filled.Notifications) {
+                            menu = false
+                            scope.launch { runCatching { CommunityStore.setNotifyPosts(c.id, !c.notifyPosts) }.getOrNull()?.let { community = it } }
                         }
-                        if (!c.isOwner && !c.isOfficial) MenuItem("Report community", Icons.Filled.Flag) { menu = false; reporting = ReportTarget("community", c.id) }
-                        if (c.isMember) MenuItem("Leave community", Icons.Filled.Logout, destructive = true) { menu = false; confirmLeave = true }
-                        if (c.isOwner) MenuItem("Delete community", Icons.Filled.Delete, destructive = true) { menu = false; confirmDelete = true }
                     }
+                    if (!c.isOwner && !c.isOfficial) MenuItem("Report community", Icons.Filled.Flag) { menu = false; reporting = ReportTarget("community", c.id) }
+                    if (c.isMember) MenuItem("Leave community", Icons.Filled.Logout, destructive = true) { menu = false; confirmLeave = true }
+                    if (c.isOwner) MenuItem("Delete community", Icons.Filled.Delete, destructive = true) { menu = false; confirmDelete = true }
                 }
             }
         }
-        RefreshingList(onRefresh = { load() }, onNearEnd = { scope.launch { loadPosts(false) } }) {
+    }
+    // A cover runs edge to edge behind the status bar and the bar; the bar fills in and shows the
+    // name once the cover has scrolled under it. Without one, the bar sits above the page as usual.
+    val list = rememberLazyListState()
+    val hasCover = community?.coverUrl != null
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var pageWidth by remember { mutableStateOf(0) }
+    val barProgress by remember(hasCover) { derivedStateOf {
+        if (!hasCover) 1f
+        else if (list.firstVisibleItemIndex > 0) 1f
+        else {
+            val start = pageWidth / 1.15f - with(density) { 150.dp.toPx() }
+            ((list.firstVisibleItemScrollOffset - start) / with(density) { 60.dp.toPx() }).coerceIn(0f, 1f)
+        }
+    } }
+    Box(Modifier.fillMaxSize().trackstarBackground().onSizeChanged { pageWidth = it.width }) {
+    Column(Modifier.fillMaxSize().then(if (hasCover) Modifier else Modifier.statusBarsPadding())) {
+        if (!hasCover) PageBar(community?.name ?: "", onBack) { communityActions() }
+        RefreshingList(onRefresh = { load() }, onNearEnd = { scope.launch { loadPosts(false) } }, list = list,
+            topPadding = if (hasCover) 0.dp else 8.dp) {
             val c = community
             when {
                 c != null -> {
                     c.coverUrl?.let { url ->
-                        item { AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1.15f).background(CardFill)) }
+                        item {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1.15f).background(CardFill)) {
+                                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                // A shade at the top keeps the status bar and the bar's buttons readable.
+                                Box(Modifier.fillMaxWidth().height(140.dp).background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+                            }
+                        }
                     }
                     item { Header(c, working, onMembers = { showMembers = true }, onJoin = {
                         if (c.isPending) scope.launch { runCatching { CommunityStore.leave(c.id) }; load() }
@@ -732,6 +758,10 @@ fun CommunityDetailScreen(
                 }
             }
         }
+    }
+    if (hasCover) Box(Modifier.fillMaxWidth().background(com.vasilisneo.trackstar.ui.theme.TrackstarBackground.copy(alpha = barProgress * 0.96f)).statusBarsPadding()) {
+        PageBar(community?.name ?: "", onBack, titleAlpha = barProgress) { communityActions() }
+    }
     }
 
     val c = community
