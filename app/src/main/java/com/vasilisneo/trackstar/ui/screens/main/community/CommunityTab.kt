@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -212,7 +213,28 @@ private fun CommunityHome(
                 }
             }
         }
-        // Tab pills.
+        // Tab pills: they slide away while scrolling down the page (more room for posts) and come
+        // back when scrolling up, or on another page.
+        var tabsHidden by remember { mutableStateOf(false) }
+        LaunchedEffect(pager.currentPage) { tabsHidden = false }
+        val hideOnScroll = remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                var travel = 0f
+                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset,
+                                         source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    val dy = available.y
+                    // Reset when the direction changes, so a small wobble doesn't flip them.
+                    if ((dy < 0) != (travel < 0)) travel = 0f
+                    travel += dy
+                    if (travel < -60f && !tabsHidden) tabsHidden = true
+                    if (travel > 60f && tabsHidden) tabsHidden = false
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(!tabsHidden,
+            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Section.entries.forEach { s ->
@@ -223,7 +245,9 @@ private fun CommunityHome(
                         .clickable { select(s) }.padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+        }
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()
+            .nestedScroll(hideOnScroll), beyondViewportPageCount = 1) { page ->
             when (Section.entries[page]) {
                 Section.Feed -> FeedPage(gate, hasJoined, onDiscover = { select(Section.Discover) }, onOpenPost, onOpenCommunity, onOpenPerson)
                 Section.Discover -> DiscoverPage(gate, onOpenCommunity, onOpenPerson)
