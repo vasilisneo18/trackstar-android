@@ -177,17 +177,18 @@ fun WorkoutScreen(
     var showWeightDetail by remember { mutableStateOf(false) }
     var showLogWeight by remember { mutableStateOf(false) }
     var recordActivityType by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.ActivityType?>(null) }
-    // A recording still going without its screen, or one the app was closed in the middle of (brought
-    // back paused): open the recorder on it.
+    // A recording minimised to Home shows as the live card at the top; one the app was closed in the
+    // middle of (brought back paused) opens the recorder on it.
+    val recorderSnapshot by com.vasilisneo.trackstar.data.activity.ActivityRecorder.snapshot.collectAsState()
+    val recordingMinimised = recordActivityType == null &&
+        (recorderSnapshot.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Recording ||
+            recorderSnapshot.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Paused)
     val recorderContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
         if (recordActivityType != null) return@LaunchedEffect
         val recorder = com.vasilisneo.trackstar.data.activity.ActivityRecorder
         val live = recorder.snapshot.value
-        if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Recording ||
-            live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Paused) {
-            recordActivityType = live.type
-        } else if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Idle &&
+        if (live.state == com.vasilisneo.trackstar.data.activity.ActivityRecorder.State.Idle &&
             androidx.core.content.ContextCompat.checkSelfPermission(recorderContext, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED) {
             recorder.savedDraft()?.let { draft ->
@@ -322,11 +323,8 @@ fun WorkoutScreen(
             } else displaySessions.forEach { display ->
                 when (display) {
                     is SessionDisplay.Upcoming -> androidx.compose.runtime.key("session-${display.planned.id}") {
-                        // A session already in progress shows the in-progress card instead
-                        // (mirrors MyWorkoutView.inProgressCard on iOS).
-                        if (activeSession != null && activeSession.planSessionId == display.planned.id) {
-                            InProgressCard(session = activeSession, onResume = onResumeSession)
-                        } else {
+                        // The session in progress shows as the live card at the top instead.
+                        if (activeSession == null || activeSession.planSessionId != display.planned.id) {
                             val sid = display.planned.id ?: ""
                             SessionDashboardCard(
                                 session = display.planned,
@@ -352,11 +350,8 @@ fun WorkoutScreen(
                     }
                     is SessionDisplay.Completed -> CompletedSessionCard(session = display.planned, completed = display.completed)
                     is SessionDisplay.Missed -> {
-                        // If a session is already running for this planned day (e.g. started late
-                        // from the missed sheet), show the in-progress card instead.
-                        if (activeSession != null && activeSession.planSessionId == display.planned.id) {
-                            InProgressCard(session = activeSession, onResume = onResumeSession)
-                        } else {
+                        // One already running for this day (started late) is the live card at the top.
+                        if (activeSession == null || activeSession.planSessionId != display.planned.id) {
                             MissedSessionCard(session = display.planned, onClick = { missedSession = display.planned })
                         }
                     }
@@ -474,6 +469,11 @@ fun WorkoutScreen(
                     })
         ) {
             item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
+            // A minimised workout / recording stays first, on every day.
+            if (activeSession != null) item(key = "live-session") { LiveSessionCard(activeSession, onOpen = onResumeSession) }
+            if (recordingMinimised) item(key = "live-recording") {
+                LiveRecordingCard(recorderSnapshot, onOpen = { recordActivityType = recorderSnapshot.type })
+            }
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
             // Coach: their next session on this day (same look as an athlete's booking).
             val coachNext = viewModel.coachNextSlot
@@ -715,6 +715,8 @@ fun WorkoutScreen(
     recordActivityType?.let { type ->
         com.vasilisneo.trackstar.ui.screens.main.activity.ActivityRecorderDialog(initialType = type,
             onClose = { recordActivityType = null; hikeGuide = null },
+            // The recording keeps going (GPS, notification, live sharing); the live card brings it back.
+            onMinimize = { recordActivityType = null },
             guide = if (type == com.vasilisneo.trackstar.data.activity.ActivityType.Hike) hikeGuide else null)
     }
     if (showTrails) {
@@ -1376,78 +1378,6 @@ private fun MissedSessionCard(session: PlannedSessionResponse, onClick: () -> Un
             fontSize = 12.sp,
             color = MissedOrange.copy(alpha = 0.8f)
         )
-    }
-}
-
-// Mirrors iOS's inProgressCard: green-bordered card shown in place of Start Session while a
-// session for this planned day is running — live per-exercise progress + elapsed timer + Resume.
-@Composable
-private fun InProgressCard(session: ActiveSessionViewModel, onResume: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardFill)
-            .border(1.dp, CompletedGreen.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onResume)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.size(8.dp).background(CompletedGreen, CircleShape))
-            Spacer(modifier = Modifier.padding(start = 7.dp))
-            Text("In Progress", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CompletedGreen)
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                formatDuration(session.elapsedSeconds),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                color = Color.White.copy(alpha = 0.5f)
-            )
-        }
-
-        val title = session.title.takeIf { it.isNotBlank() }
-        if (title != null) {
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            session.exercises.forEach { exercise ->
-                val (done, total) = session.exerciseProgress(exercise)
-                val allDone = total > 0 && done == total
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Icon(
-                        if (allDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (allDone) CompletedGreen else Color.White.copy(alpha = 0.3f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.padding(start = 10.dp))
-                    Text(
-                        exercise.name ?: "Exercise",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (allDone) Color.White.copy(alpha = 0.4f) else Color.White,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "$done/$total",
-                        fontSize = 13.sp,
-                        color = if (allDone) CompletedGreen.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.4f)
-                    )
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(trf("%1\$s/%2\$s sets completed", session.completedSets, session.totalSets), fontSize = 12.sp, color = Color.White.copy(alpha = 0.35f))
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = CompletedGreen.copy(alpha = 0.9f), modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.padding(start = 4.dp))
-            Text("Resume", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CompletedGreen.copy(alpha = 0.9f))
-        }
     }
 }
 

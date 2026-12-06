@@ -931,41 +931,6 @@ private fun formatElapsed(seconds: Int): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
 }
 
-// Spotify-style persistent bar shown just above the tab bar while a session is active but
-// minimized — mirrors iOS's activeSessionMiniBar: edge-to-edge, flat (no rounded corners), with
-// a hairline top divider (approximating .ultraThinMaterial). Transparent itself — the continuous
-// surface behind it (and behind the tab bar, down to the bottom edge) is drawn by the caller so
-// the whole bottom region reads as one material, like iOS.
-@Composable
-fun ActiveSessionMiniBar(viewModel: ActiveSessionViewModel, onExpand: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onExpand)
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)
-        ) {
-            Box(modifier = Modifier.size(9.dp).background(CompletedGreen, CircleShape))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    viewModel.title.ifBlank { "Active Session" },
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1
-                )
-                Text(trf("%1\$s/%2\$s sets", viewModel.completedSets, viewModel.totalSets), fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
-            }
-            Text(
-                formatElapsed(viewModel.elapsedSeconds),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
-                color = Color.White.copy(alpha = 0.6f)
-            )
-            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Expand", tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
 
 /** "⋯" on the current exercise: skip all of its sets that aren't logged yet. */
 @Composable

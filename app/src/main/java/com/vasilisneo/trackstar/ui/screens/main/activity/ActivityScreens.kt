@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownhillSkiing
 import androidx.compose.material.icons.filled.ExpandMore
@@ -404,7 +405,8 @@ fun RouteSketch(points: List<LatLng>, modifier: Modifier = Modifier) {
 
 /** Full-screen recorder. Asks for location (and notifications) first; the summary replaces it in place. */
 @Composable
-fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide: com.vasilisneo.trackstar.data.activity.Trail? = null) {
+fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide: com.vasilisneo.trackstar.data.activity.Trail? = null,
+                           onMinimize: (() -> Unit)? = null) {
     val context = LocalContext.current
     val snapshot by ActivityRecorder.snapshot.collectAsState()
     var finished by remember { mutableStateOf<RecordedActivity?>(null) }
@@ -456,6 +458,7 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
         } else {
             RecorderContent(
                 snapshot = snapshot, initialType = initialType, permissionDenied = permissionDenied, guide = guide,
+                onMinimize = onMinimize,
                 onClose = {
                     if (snapshot.state == ActivityRecorder.State.Idle) { ActivityRecorder.cancel(); onClose() } else confirmDiscard = true
                 },
@@ -483,6 +486,7 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
 private fun RecorderContent(
     snapshot: ActivityRecorder.Snapshot, initialType: ActivityType, permissionDenied: Boolean,
     guide: com.vasilisneo.trackstar.data.activity.Trail? = null,
+    onMinimize: (() -> Unit)? = null,
     onClose: () -> Unit, onStart: () -> Unit, onFinish: () -> Unit,
 ) {
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(LatLng(35.17, 33.36), 15f) }
@@ -540,6 +544,11 @@ private fun RecorderContent(
         if ((snapshot.type.isSlope && pistes.isNotEmpty()) || (isHike && trails.isNotEmpty())) OsmAttribution(Modifier.align(Alignment.CenterEnd))
         // Top bar: close, GPS badge, recenter.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = LocalBarInsets.current.top).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            // Minimise while recording — it keeps going, with a live card on Home.
+            if (onMinimize != null && (snapshot.state == ActivityRecorder.State.Recording || snapshot.state == ActivityRecorder.State.Paused)) {
+                RoundButton(Icons.Filled.KeyboardArrowDown, tr("Minimise"), onMinimize)
+                Spacer(Modifier.width(10.dp))
+            }
             RoundButton(Icons.Filled.Close, tr("Close"), onClose)
             Spacer(Modifier.weight(1f))
             val (dot, label) = when {
@@ -1012,46 +1021,8 @@ private fun SlopeRunsSection(activity: RecordedActivity, runPistes: Map<Int, com
  *  members every other round. Clears my live position when sharing or the recording ends. */
 @Composable
 private fun LiveShareLoop(enabled: Boolean, state: ActivityRecorder.State) {
-    val active = enabled && (state == ActivityRecorder.State.Recording || state == ActivityRecorder.State.Paused)
-    val shared = remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(active) {
-        if (!active) {
-            if (shared.value) { shared.value = false; com.vasilisneo.trackstar.data.activity.GroupStore.stopLive() }
-            return@LaunchedEffect
-        }
-        var round = 0
-        var topSpeedSeen = 0.0
-        while (true) {
-            val s = ActivityRecorder.snapshot.value
-            val loc = s.lastLocation; val started = s.startedAtMs
-            if (s.state == ActivityRecorder.State.Recording && loc != null && started != null) {
-                topSpeedSeen = maxOf(topSpeedSeen, s.currentSpeedKmh)
-                com.vasilisneo.trackstar.data.activity.GroupStore.sendLive(com.vasilisneo.trackstar.data.api.LiveUpdate(
-                    latitude = loc.latitude, longitude = loc.longitude, speedKmh = s.currentSpeedKmh,
-                    activityType = s.type.raw,
-                    phase = if (s.type.isSlope) when (s.slopePhase) {
-                        SlopeAnalyzer.Phase.Skiing -> "skiing"; SlopeAnalyzer.Phase.OnLift -> "onLift"; else -> "waiting"
-                    } else null,
-                    startedAt = started, distanceMeters = s.distanceMeters, movingSeconds = s.movingSeconds,
-                    topSpeedKmh = if (s.type.isSlope) s.slopeTopSpeedKmh else topSpeedSeen,
-                    verticalMeters = s.slopeVerticalMeters, runs = s.slopeRuns, elevationGainMeters = s.elevationGainMeters,
-                ))
-                shared.value = true
-            }
-            if (round % 2 == 0) com.vasilisneo.trackstar.data.activity.GroupStore.refreshLiveMembers()
-            round++
-            kotlinx.coroutines.delay(10_000)
-        }
-    }
-    // Leaving the recorder (finish / discard) also clears the live position.
-    DisposableEffect(Unit) {
-        onDispose {
-            if (shared.value) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                com.vasilisneo.trackstar.data.activity.GroupStore.stopLive()
-            }
-        }
-    }
+    // The loop lives in LiveShare, so a minimised recording keeps sharing.
+    LaunchedEffect(enabled, state) { com.vasilisneo.trackstar.data.activity.LiveShare.set(enabled) }
 }
 
 // MARK: - Elevation profile

@@ -72,7 +72,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vasilisneo.trackstar.R
-import com.vasilisneo.trackstar.ui.screens.main.workout.ActiveSessionMiniBar
 import com.vasilisneo.trackstar.ui.screens.main.workout.ActiveSessionScreen
 import com.vasilisneo.trackstar.ui.screens.main.workout.ActiveSessionViewModel
 import com.vasilisneo.trackstar.ui.screens.main.workout.QuickLogSheet
@@ -268,20 +267,8 @@ fun MainAppScreen(
             // (see the "diet" route in MainActivity).
         }
 
-        // Mini-bar (when minimized) sits directly above the floating tab bar. When present, the
-        // mini-bar + the whole bottom region (behind/around the floating tab pill, down to the
-        // screen edge) share one continuous translucent surface, matching iOS.
-        val session = activeSession
-        if (session != null && !showActiveFull) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .background(Color(0xFF14141C).copy(alpha = 0.95f))
-            ) {
-                ActiveSessionMiniBar(viewModel = session, onExpand = { showActiveFull = true })
-                FloatingTabBar(tabNavController = tabNavController, tabs = visibleTabs, hazeState = tabBarHaze)
-            }
-        } else if (!com.vasilisneo.trackstar.ui.screens.main.community.CommunityChrome.hideTabBar.value) {
+        // A minimised workout shows as the live card at the top of Home (no bottom mini-bar, like iOS).
+        if (!com.vasilisneo.trackstar.ui.screens.main.community.CommunityChrome.hideTabBar.value) {
             FloatingTabBar(
                 tabNavController = tabNavController,
                 tabs = visibleTabs,
