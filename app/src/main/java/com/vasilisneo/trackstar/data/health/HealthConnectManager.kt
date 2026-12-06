@@ -95,6 +95,19 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
+    /** A cut or split activity: Trackstar's workout for the old one is removed and the parts saved. */
+    suspend fun replaceWorkout(old: com.vasilisneo.trackstar.data.api.RecordedActivity,
+                               parts: List<com.vasilisneo.trackstar.data.api.RecordedActivity>) {
+        val c = client ?: return
+        if (!hasWorkoutPermission()) return
+        val filter = androidx.health.connect.client.time.TimeRangeFilter.between(
+            java.time.Instant.ofEpochMilli(old.startedAt), java.time.Instant.ofEpochMilli(maxOf(old.endedAt, old.startedAt + 1000)))
+        // Only records this app wrote can be deleted, so another app's workout is never touched.
+        runCatching { c.deleteRecords(ExerciseSessionRecord::class, filter) }
+        runCatching { c.deleteRecords(DistanceRecord::class, filter) }
+        parts.forEach { saveWorkout(it) }
+    }
+
     suspend fun hasStepsPermission(): Boolean {
         val c = client ?: return false
         return runCatching { c.permissionController.getGrantedPermissions().containsAll(permissions) }

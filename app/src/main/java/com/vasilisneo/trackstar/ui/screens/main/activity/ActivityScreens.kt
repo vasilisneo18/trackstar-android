@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownhillSkiing
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
@@ -485,7 +487,16 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
     }
     fun finish() {
         val done = ActivityRecorder.finish() ?: run { onClose(); return }
+        val trace = ActivityRecorder.makeTrace()
         ActivityStore.save(done)
+        // A drive left on the end, or a walk that became a run: offered on the activity.
+        if (trace != null) healthScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            com.vasilisneo.trackstar.data.activity.ActivityAnalyzer.analyze(done, trace)?.let {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    com.vasilisneo.trackstar.data.activity.ActivitySuggestionStore.add(it)
+                }
+            }
+        }
         if (health.isAvailable) healthScope.launch {
             if (health.hasWorkoutPermission()) health.saveWorkout(done) else hcLauncher.launch(health.workoutPermissions)
         }
@@ -799,6 +810,8 @@ fun ActivityDetailContent(
     onDelete: (() -> Unit)? = null, onClose: (() -> Unit)? = null,
     mapOverlay: (@Composable (CameraPositionState) -> Unit)? = null,
 ) {
+    // The activity as it is now: renamed, the distance corrected (Cardio), a drive cut off or split.
+    var shown by remember(activity.clientId) { mutableStateOf(activity) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Drawing the share image (the share button shows a loading circle meanwhile).
     var preparingShare by remember { mutableStateOf(false) }
@@ -810,24 +823,28 @@ fun ActivityDetailContent(
     var steps by remember { mutableStateOf<Int?>(null) }
     var googleMap by remember { mutableStateOf<com.google.android.gms.maps.GoogleMap?>(null) }
     val scope = rememberCoroutineScope()
-    val iconPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(activity.icon())
-    val route = remember(activity.clientId) { activity.coordinates }
+    val iconPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(shown.icon())
+    val route = remember(shown.polyline) { shown.coordinates }
     var pistes by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Piste>>(emptyList()) }
     var runPistes by remember { mutableStateOf<Map<Int, com.vasilisneo.trackstar.data.activity.Piste>>(emptyMap()) }
     var convention by remember { mutableStateOf<String?>(null) }
     var trails by remember { mutableStateOf<List<com.vasilisneo.trackstar.data.activity.Trail>>(emptyList()) }
-    val isHike = activity.activityType == ActivityType.Hike
-    val indoor = activity.isIndoor
-    // Cardio: the distance as corrected here (the step counter only estimates it).
-    var shown by remember(activity.clientId) { mutableStateOf(activity) }
+    val isHike = shown.activityType == ActivityType.Hike
+    val indoor = shown.isIndoor
     var adjustingDistance by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var promptClosed by remember { mutableStateOf(false) }
+    // A drive to cut off or a walk / run to split — only on your own activity, outdoors.
+    val suggestions by com.vasilisneo.trackstar.data.activity.ActivitySuggestionStore.byClientId.collectAsState()
+    val suggestion = if (onDelete == null || shown.isIndoor) null
+        else (suggestions[shown.clientId] ?: com.vasilisneo.trackstar.data.activity.ActivitySuggestionStore.suggestion(shown.clientId))
+            ?.takeIf { it.trace.points.size == route.size }
+    var splitDone by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    LaunchedEffect(activity.clientId) {
+    LaunchedEffect(shown.clientId) {
         if (indoor) return@LaunchedEffect
         if (isHike) { trails = com.vasilisneo.trackstar.data.activity.TrailMapStore.trailsCovering(route); return@LaunchedEffect }
-        val slopes = activity.slopes ?: return@LaunchedEffect
+        val slopes = shown.slopes ?: return@LaunchedEffect
         if (route.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.vasilisneo.trackstar.data.activity.SkiResortCatalog.load(context)
@@ -844,20 +861,20 @@ fun ActivityDetailContent(
         }
         pistes = loaded
     }
-    LaunchedEffect(activity.clientId) {
-        if (!activity.activityType.countsSteps) return@LaunchedEffect
+    LaunchedEffect(shown.clientId, shown.startedAt, shown.endedAt) {
+        if (!shown.activityType.countsSteps) return@LaunchedEffect
         ActivityShare.debugSteps?.let { steps = it; return@LaunchedEffect }
         // Counted during the recording; older activities (or no step sensor) fall back to Health Connect.
-        activity.steps?.let { steps = it; return@LaunchedEffect }
+        shown.steps?.let { steps = it; return@LaunchedEffect }
         steps = com.vasilisneo.trackstar.data.health.HealthConnectManager(context)
-            .steps(Instant.ofEpochMilli(activity.startedAt), Instant.ofEpochMilli(activity.endedAt))
+            .steps(Instant.ofEpochMilli(shown.startedAt), Instant.ofEpochMilli(shown.endedAt))
     }
     val share: () -> Unit = {
         if (!preparingShare) {
             preparingShare = true
             scope.launch {
                 runCatching {
-                    val map = ActivityShare.mapSnapshot(googleMap, activity)
+                    val map = ActivityShare.mapSnapshot(googleMap, shown)
                     val image = ActivityShare.image(context, shown, map, iconPainter, steps,
                         com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.value)
                     ActivityShare.debugImageSink?.invoke(image) ?: ActivityShare.present(context, image, shown.displayTitle)
@@ -879,13 +896,13 @@ fun ActivityDetailContent(
             // A machine session: the Cardio card's look in place of the map.
             if (indoor) item {
                 Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp))) {
-                    CardioBackdrop(Modifier.fillMaxSize(), type = activity.activityType, icon = activity.icon(), iconSize = 120.dp, beltHeight = 40.dp)
+                    CardioBackdrop(Modifier.fillMaxSize(), type = shown.activityType, icon = shown.icon(), iconSize = 120.dp, beltHeight = 40.dp)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
                         Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Favorite, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(activity.activityType.machineName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(shown.activityType.machineName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             } else item {
@@ -911,6 +928,11 @@ fun ActivityDetailContent(
                         if (isHike && route.size > 1) MapPolyline(points = route, color = Color.White, width = 18f, zIndex = 1f)
                         if (route.size > 1) MapPolyline(points = route, color = if (pistes.isEmpty()) TrackstarAccent else Color.White.copy(alpha = 0.95f),
                             width = if (pistes.isEmpty()) 12f else 6f, zIndex = 2f)
+                        // The part a suggestion would cut off (orange) or split off (blue).
+                        suggestion?.cutIndex?.takeIf { it in 0 until route.size - 1 }?.let { h ->
+                            MapPolyline(points = route.subList(h, route.size), color = if (suggestion.isDrive) SuggestOrange else SuggestCyan,
+                                width = 14f, zIndex = 3f)
+                        }
                     }
                     if (pistes.isNotEmpty() || trails.isNotEmpty()) OsmAttribution(Modifier.align(Alignment.BottomEnd))
                     mapOverlay?.invoke(camera)
@@ -922,7 +944,7 @@ fun ActivityDetailContent(
                     val canRename = onDelete != null
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = if (canRename) Modifier.clip(RoundedCornerShape(8.dp)).clickable { renaming = true } else Modifier) {
-                        Icon(activity.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
+                        Icon(shown.icon(), null, tint = TrackstarAccent, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
                         RawText(shown.displayTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White,
                             modifier = Modifier.weight(1f, fill = false))
@@ -931,10 +953,43 @@ fun ActivityDetailContent(
                             Icon(Icons.Filled.Edit, tr("Rename"), tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(17.dp))
                         }
                     }
-                    Text(ActivityFormat.dayAndTimes(activity), fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
+                    Text(ActivityFormat.dayAndTimes(shown), fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
                 }
             }
-            val slopes = activity.slopes
+            suggestion?.let { sug ->
+                item(key = "suggestion") {
+                    SuggestionCard(sug, onApply = {
+                        val old = shown
+                        val health = com.vasilisneo.trackstar.data.health.HealthConnectManager(context)
+                        val editor = com.vasilisneo.trackstar.data.activity.ActivityEditor
+                        if (sug.isDrive) {
+                            val kept = editor.trimmed(old, sug.trace, sug.cutIndex)
+                            ActivityStore.save(kept)
+                            scope.launch { health.replaceWorkout(old, listOf(kept)) }
+                            shown = kept
+                        } else {
+                            val (a, b) = editor.split(old, sug.trace, sug.cutIndex, ActivityType.of(sug.firstType),
+                                ActivityType.of(sug.secondType ?: "run"))
+                            ActivityStore.save(a)
+                            ActivityStore.save(b)
+                            scope.launch { health.replaceWorkout(old, listOf(a, b)) }
+                            shown = a
+                            splitDone = true
+                        }
+                        com.vasilisneo.trackstar.data.activity.ActivitySuggestionStore.remove(sug.clientId)
+                        steps = null
+                    }, onKeep = { com.vasilisneo.trackstar.data.activity.ActivitySuggestionStore.remove(sug.clientId) })
+                }
+            }
+            if (splitDone) item(key = "splitDone") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF34C759), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Split in two — the other part is in your activities.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF34C759))
+                }
+            }
+            val slopes = shown.slopes
             if (indoor) {
                 // No distance on a bike / rower (or an elliptical / stairs) until it's added from the machine.
                 val hasDistance = shown.distanceMeters >= 1
@@ -975,50 +1030,50 @@ fun ActivityDetailContent(
                         Triple("${slopes.runCount}", null, "Runs"),
                         Triple("${slopes.verticalMeters.toInt()}", "m", "Vertical"),
                         Triple("${slopes.topSpeedKmh.toInt()}", "km/h", "Top speed"),
-                        Triple(ActivityFormat.distance(activity.distanceMeters), "km", "Downhill distance"),
-                        Triple(ActivityFormat.duration(activity.movingSeconds), null, "Time"),
+                        Triple(ActivityFormat.distance(shown.distanceMeters), "km", "Downhill distance"),
+                        Triple(ActivityFormat.duration(shown.movingSeconds), null, "Time"),
                         Triple(ActivityFormat.duration(slopes.liftSeconds), null, "On lifts"),
                     ))
                 }
                 if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
-                if (slopes.runs.isNotEmpty()) item { SlopeRunsSection(activity, runPistes, convention) }
-            } else if (activity.activityType == ActivityType.Hike) {
+                if (slopes.runs.isNotEmpty()) item { SlopeRunsSection(shown, runPistes, convention) }
+            } else if (shown.activityType == ActivityType.Hike) {
                 // Hikes lead with the climb: up, down and the highest point, then pace.
                 item {
                     TileGrid(buildList {
-                        add(Triple(ActivityFormat.distance(activity.distanceMeters), "km", "Distance"))
-                        add(Triple(ActivityFormat.duration(activity.movingSeconds), null, "Moving time"))
-                        add(Triple("${activity.elevationGainMeters.toInt()}", "m", "Ascent"))
-                        activity.elevationLossMeters?.let { add(Triple("${it.toInt()}", "m", "Descent")) }
-                        activity.elevationProfile?.maxOfOrNull { it.a }?.let { add(Triple("${it.toInt()}", "m", "Highest point")) }
-                        add(Triple(ActivityFormat.pace(activity.paceSecondsPerKm), "/km", "Avg pace"))
-                        addAll(stepTiles(steps, activity.movingSeconds))
+                        add(Triple(ActivityFormat.distance(shown.distanceMeters), "km", "Distance"))
+                        add(Triple(ActivityFormat.duration(shown.movingSeconds), null, "Moving time"))
+                        add(Triple("${shown.elevationGainMeters.toInt()}", "m", "Ascent"))
+                        shown.elevationLossMeters?.let { add(Triple("${it.toInt()}", "m", "Descent")) }
+                        shown.elevationProfile?.maxOfOrNull { it.a }?.let { add(Triple("${it.toInt()}", "m", "Highest point")) }
+                        add(Triple(ActivityFormat.pace(shown.paceSecondsPerKm), "/km", "Avg pace"))
+                        addAll(stepTiles(steps, shown.movingSeconds))
                     })
                 }
                 if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
-                activity.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
-                    item { ElevationProfileCard(profile, activity.elevationGainMeters, activity.elevationLossMeters) }
+                shown.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
+                    item { ElevationProfileCard(profile, shown.elevationGainMeters, shown.elevationLossMeters) }
                 }
-                if (activity.splits.orEmpty().isNotEmpty()) item { SplitsSection(activity) }
+                if (shown.splits.orEmpty().isNotEmpty()) item { SplitsSection(shown) }
             } else {
                 item {
                     TileGrid(listOf(
-                        Triple(ActivityFormat.distance(activity.distanceMeters), "km", "Distance"),
-                        Triple(ActivityFormat.duration(activity.movingSeconds), null, "Moving time"),
-                        if (activity.activityType.usesPace) Triple(ActivityFormat.pace(activity.paceSecondsPerKm), "/km", "Avg pace")
-                        else Triple(ActivityFormat.speed(activity.speedKmh), "km/h", "Avg speed"),
-                        Triple("${activity.elevationGainMeters.toInt()}", "m", "Elevation gain"),
-                    ) + stepTiles(steps, activity.movingSeconds))
+                        Triple(ActivityFormat.distance(shown.distanceMeters), "km", "Distance"),
+                        Triple(ActivityFormat.duration(shown.movingSeconds), null, "Moving time"),
+                        if (shown.activityType.usesPace) Triple(ActivityFormat.pace(shown.paceSecondsPerKm), "/km", "Avg pace")
+                        else Triple(ActivityFormat.speed(shown.speedKmh), "km/h", "Avg speed"),
+                        Triple("${shown.elevationGainMeters.toInt()}", "m", "Elevation gain"),
+                    ) + stepTiles(steps, shown.movingSeconds))
                 }
                 if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
-                activity.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
-                    item { ElevationProfileCard(profile, activity.elevationGainMeters, activity.elevationLossMeters) }
+                shown.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
+                    item { ElevationProfileCard(profile, shown.elevationGainMeters, shown.elevationLossMeters) }
                 }
-                val splits = activity.splits.orEmpty()
-                if (splits.isNotEmpty()) item { SplitsSection(activity) }
+                val splits = shown.splits.orEmpty()
+                if (splits.isNotEmpty()) item { SplitsSection(shown) }
             }
             // Quiet, at the very bottom, so it isn't tapped by accident (it still asks first).
             if (onDelete != null) {
@@ -1336,5 +1391,55 @@ private fun ShareOption(icon: ImageVector, title: String, subtitle: String, fill
             Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = if (filled) 0.8f else 0.5f))
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+    }
+}
+
+private val SuggestOrange = Color(0xFFFF9F0A)
+private val SuggestCyan = Color(0xFF64D2FF)
+
+/** A drive at the end to cut off, or a walk / run to split: what was seen, and Remove / Split or Keep. */
+@Composable
+private fun SuggestionCard(s: com.vasilisneo.trackstar.data.activity.ActivitySuggestion, onApply: () -> Unit, onKeep: () -> Unit) {
+    val drive = s.isDrive
+    val color = if (drive) SuggestOrange else SuggestCyan
+    fun km(m: Double) = "${ActivityFormat.distance(m)} km"
+    val time = java.time.Instant.ofEpochMilli(s.cutTimeMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        .format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+            .withLocale(com.vasilisneo.trackstar.ui.i18n.I18n.locale))
+    val second = ActivityType.of(s.secondType ?: "run")
+    val title = if (drive) tr("Looks like you drove at the end")
+        else trf("Looks like you started %1\$s here", tr(if (second == ActivityType.Run) "running" else "walking"))
+    val detail = if (drive) trf("From %1\$s (after %2\$s) it moved at up to %3\$s km/h. Remove the last %4\$s?",
+            time, km(s.cutDistance), String.format(java.util.Locale.US, "%.0f", s.topSpeedAfter), km(s.restDistance))
+        else trf("At %1\$s (%2\$s) your pace went from %3\$s to %4\$s /km. Split it into a %5\$s and a %6\$s?",
+            km(s.cutDistance), time, ActivityFormat.pace(s.paceBefore), ActivityFormat.pace(s.paceAfter),
+            tr(if (ActivityType.of(s.firstType) == ActivityType.Walk) "walk" else "run"), tr(if (second == ActivityType.Run) "run" else "walk"))
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.1f))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(20.dp)).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(if (drive) Icons.Filled.DirectionsCar else second.icon(), null, tint = color, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                RawText(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                RawText(detail, fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f))
+                Text(if (drive) "The part to remove is orange on the map." else "The second part is blue on the map.",
+                    fontSize = 12.sp, color = color.copy(alpha = 0.85f))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(color).clickable(onClick = onApply),
+                contentAlignment = Alignment.Center) {
+                Text(if (drive) "Remove drive" else "Split", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+            }
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onKeep),
+                contentAlignment = Alignment.Center) {
+                Text("Keep as is", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
     }
 }

@@ -96,6 +96,13 @@ object ActivityRecorder {
     private val recentWindow = ArrayDeque<Pair<Long, Double>>()
     private var smoothedAltitude: Double? = null
     private val profile = ArrayList<com.vasilisneo.trackstar.data.api.ElevationSample>()
+    // The timeline, per route point (seconds since the start, moving seconds, distance, altitude),
+    // and every GPS speed reading — so a finished activity can be cut or split (ActivityAnalyzer).
+    private val pointT = ArrayList<Double>()
+    private val pointMoving = ArrayList<Double>()
+    private val pointDistance = ArrayList<Double>()
+    private val pointAlt = ArrayList<Double>()
+    private val speedTrace = ArrayList<RecordingTrace.Speed>()
     private var lastSplitDistance = 0.0
     private var lastSplitSeconds = 0
     private var totalDistance = 0.0
@@ -281,6 +288,7 @@ object ActivityRecorder {
     private fun reset(type: ActivityType) {
         startedAtMs = null; segmentStartMs = null; accumulatedMovingMs = 0
         previousInSegment = null; recentWindow.clear(); smoothedAltitude = null; profile.clear()
+        pointT.clear(); pointMoving.clear(); pointDistance.clear(); pointAlt.clear(); speedTrace.clear()
         lastSplitDistance = 0.0; lastSplitSeconds = 0; totalDistance = 0.0
         slopeAnalyzer = SlopeAnalyzer(); baroAltitude = null; baroBase = null
         stepBase = null; stepLatest = null
@@ -361,6 +369,7 @@ object ActivityRecorder {
         val s = _snapshot.value
         if (s.state != State.Recording || !accurate) return
         if (abs(System.currentTimeMillis() - location.time) > 10_000) return
+        recordSpeed(location)
 
         val prev = previousInSegment
         if (prev != null) {
@@ -382,7 +391,37 @@ object ActivityRecorder {
         updateElevation(location)
         previousInSegment = location
         update { copy(route = route + point) }
+        startedAtMs?.let { started ->
+            pointT.add((location.time - started) / 1000.0)
+            pointMoving.add(movingMsAt(location.time) / 1000.0)
+            pointDistance.add(_snapshot.value.distanceMeters)
+            pointAlt.add(smoothedAltitude ?: if (location.hasAltitude()) location.altitude else 0.0)
+        }
         if (s.type.isSlope) addSlopeSample(location)
+    }
+
+    private fun movingMsAt(timeMs: Long): Long = accumulatedMovingMs + (segmentStartMs?.let { maxOf(0L, timeMs - it) } ?: 0L)
+
+    /** A GPS speed reading, every 3 s or so, when the phone trusts it. */
+    private fun recordSpeed(location: Location) {
+        val started = startedAtMs ?: return
+        if (!location.hasSpeed() || (location.hasSpeedAccuracy() && location.speedAccuracyMetersPerSecond >= 5f)) return
+        val t = (location.time - started) / 1000.0
+        speedTrace.lastOrNull()?.let { if (t - it.t < 3) return }
+        speedTrace.add(RecordingTrace.Speed(t, location.speed.toDouble()))
+    }
+
+    /** The recording's timeline, for cutting off a drive or splitting a walk from a run afterwards
+     *  (null when it can't be lined up with the route, e.g. a treadmill or a day on the slopes).
+     *  Call after finish(), before cancel(). */
+    fun makeTrace(): RecordingTrace? {
+        val s = _snapshot.value
+        val started = startedAtMs ?: return null
+        if (s.isIndoor || s.type.isSlope || s.route.size < 10) return null
+        val n = s.route.size
+        if (pointT.size != n || pointMoving.size != n || pointDistance.size != n || pointAlt.size != n) return null
+        return RecordingTrace(started, (0 until n).map { RecordingTrace.Point(pointT[it], pointMoving[it], pointDistance[it], pointAlt[it]) },
+            speedTrace.toList(), profile.toList())
     }
 
     private fun updatePace(timeMs: Long) {
@@ -498,6 +537,8 @@ object ActivityRecorder {
         val slopeSamples: List<SlopeSample>,   // replayed to rebuild the runs / lifts
         val indoor: Boolean? = null,           // Cardio (null in older drafts)
         val indoorSteps: Int? = null,
+        val trace: List<DoubleArray>? = null,  // [t, moving, distance, altitude] per route point (null in older drafts)
+        val speeds: List<RecordingTrace.Speed>? = null,
     )
 
     private var lastDraftSaveMs = 0L
@@ -529,6 +570,8 @@ object ActivityRecorder {
                 lastSplitSeconds = lastSplitSeconds, totalDistance = totalDistance,
                 stepBase = stepBase, stepLatest = stepLatest, slopeSamples = slopeAnalyzer.samples.toList(),
                 indoor = if (s.isIndoor) true else null, indoorSteps = if (s.isIndoor) s.steps else null,
+                trace = pointT.indices.map { doubleArrayOf(pointT[it], pointMoving[it], pointDistance[it], pointAlt[it]) },
+                speeds = speedTrace.toList(),
             ),
         )
     }
@@ -546,6 +589,11 @@ object ActivityRecorder {
         segmentStartMs = null
         smoothedAltitude = draft.smoothedAltitude
         profile.clear(); profile.addAll(draft.profile)
+        pointT.clear(); pointMoving.clear(); pointDistance.clear(); pointAlt.clear(); speedTrace.clear()
+        draft.trace?.takeIf { it.size == draft.route.size }?.forEach {
+            pointT.add(it[0]); pointMoving.add(it[1]); pointDistance.add(it[2]); pointAlt.add(it[3])
+        }
+        draft.speeds?.let { speedTrace.addAll(it) }
         lastSplitDistance = draft.lastSplitDistance
         lastSplitSeconds = draft.lastSplitSeconds
         totalDistance = draft.totalDistance
