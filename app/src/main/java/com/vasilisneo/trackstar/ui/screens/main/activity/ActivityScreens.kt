@@ -84,6 +84,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.LocationSearching
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -580,16 +585,26 @@ private fun RecorderContent(
         val here = snapshot.lastLocation ?: return@LaunchedEffect
         if (follow) camera.animate(CameraUpdateFactory.newLatLngZoom(here, maxOf(camera.position.zoom, 15f)), 600)
     }
+    // Panning the map stops following (the recenter button brings it back).
+    LaunchedEffect(camera.isMoving, camera.cameraMoveStartedReason) {
+        if (camera.isMoving && camera.cameraMoveStartedReason == com.google.maps.android.compose.CameraMoveStartedReason.GESTURE) follow = false
+    }
+    val compass = if (indoor) null else rememberCompass()
+    // Once recording, the card can be dragged down to a slim bar (and back up) for more map.
+    var panelCollapsed by remember { mutableStateOf(false) }
+    val canCollapse = snapshot.state != ActivityRecorder.State.Idle
+    val collapsed = panelCollapsed && canCollapse
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (indoor) IndoorRecorderBackdrop(snapshot)
         else GoogleMap(
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = camera,
-            properties = (if (isHike) terrainMapProperties else darkMapProperties)
-                .copy(isMyLocationEnabled = snapshot.lastLocation != null && !permissionDenied),
+            properties = if (isHike) terrainMapProperties else darkMapProperties,
             uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false),
             onMapClick = { follow = false },
         ) {
+            // Me: a white disc with an arrow the way I'm heading (a dot until there's a heading).
+            snapshot.lastLocation?.let { here -> HeadingPuck(here, snapshot.course ?: compass) }
             val showPistes = snapshot.type.isSlope && pistes.isNotEmpty()
             if (showPistes) PisteLines(pistes)
             if (isHike) TrailLines(trails)
@@ -638,21 +653,55 @@ private fun RecorderContent(
                         contentDescription = tr(if (shareLive) "Sharing live with your groups" else "Not sharing live"),
                         tint = if (shareLive) Color(0xFF30D158) else Color.White.copy(alpha = 0.75f), modifier = Modifier.size(20.dp))
                 }
-                Spacer(Modifier.width(10.dp))
             }
-            RoundButton(Icons.Filled.MyLocation, tr("My location")) { follow = true }
             }
         }
-        // Bottom panel.
+        // Bottom panel, with the recenter button just above it, where a thumb reaches it.
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val panelDrag = remember { androidx.compose.animation.core.Animatable(0f) }
+        val panelScope = rememberCoroutineScope()
+        fun setCollapsed(value: Boolean) {
+            if (value != panelCollapsed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            panelCollapsed = value
+            panelScope.launch { panelDrag.animateTo(0f, androidx.compose.animation.core.spring(0.75f)) }
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .offset { androidx.compose.ui.unit.IntOffset(0, panelDrag.value.toInt()) }) {
+        if (!indoor) Box(Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 14.dp).size(44.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.55f)).clickable { follow = true }, contentAlignment = Alignment.Center) {
+            Icon(if (follow) Icons.Filled.MyLocation else Icons.Filled.LocationSearching, tr("Recenter"), tint = Color.White,
+                modifier = Modifier.size(18.dp))
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Color(0xFF12121C))
+                .then(if (canCollapse) Modifier.pointerInput(collapsed) {
+                    // Follows the finger towards the other state, resists the other way; snaps on release.
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { setCollapsed(if (collapsed) total > -50f else total > 50f) },
+                        onDragCancel = { setCollapsed(collapsed) },
+                    ) { change, dy ->
+                        change.consume()
+                        total += dy
+                        val shown = if (collapsed) (if (total < 0) total * 0.45f else total * 0.12f)
+                            else (if (total > 0) total else total * 0.12f)
+                        panelScope.launch { panelDrag.snapTo(shown) }
+                    }
+                } else Modifier)
                 .padding(bottom = LocalBarInsets.current.bottom)
-                .padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 24.dp)
+                .padding(horizontal = 20.dp).padding(top = if (canCollapse) 8.dp else 22.dp, bottom = if (collapsed) 12.dp else 24.dp)
         ) {
+            if (canCollapse) Box(Modifier.fillMaxWidth().clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+            ) { setCollapsed(!panelCollapsed) }.padding(bottom = if (collapsed) 2.dp else 0.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f)))
+            }
+            if (collapsed) CompactPanel(snapshot, onFinish) else {
             // Cardio's machine was picked from the list before the recorder opened.
             if (snapshot.state == ActivityRecorder.State.Idle && !indoor) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -682,6 +731,99 @@ private fun RecorderContent(
                     color = Color.White.copy(alpha = 0.6f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             Controls(snapshot, permissionDenied, onStart, onFinish)
+            }
+        }
+        }
+    }
+}
+
+/** The slim bar: the three numbers that matter and the pause / resume / finish buttons. */
+@Composable
+private fun CompactPanel(s: ActivityRecorder.Snapshot, onFinish: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        when {
+            s.type.isSlope -> {
+                CompactMetric("${if (s.state == ActivityRecorder.State.Recording) s.currentSpeedKmh.toInt() else 0}", "km/h")
+                CompactMetric(ActivityFormat.duration(s.movingSeconds), "Time")
+                CompactMetric("${s.slopeRuns}", "Runs")
+            }
+            s.isIndoor && !s.type.indoorDistanceFromSteps -> {
+                CompactMetric(ActivityFormat.duration(s.movingSeconds), "Time")
+                if (s.type.indoorCountsSteps) CompactMetric(ActivityFormat.steps(s.steps), "Steps")
+            }
+            else -> {
+                CompactMetric(ActivityFormat.distance(s.distanceMeters), "km")
+                CompactMetric(ActivityFormat.duration(s.movingSeconds), "Time")
+                when {
+                    s.type == ActivityType.Hike -> CompactMetric("${s.elevationGainMeters.toInt()} m", "Climbed")
+                    s.type.usesPace -> CompactMetric(ActivityFormat.pace(s.currentPaceSecondsPerKm), "Pace /km")
+                    else -> CompactMetric(ActivityFormat.speed(s.currentSpeedKmh), "km/h")
+                }
+            }
+        }
+        if (s.state == ActivityRecorder.State.Recording) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color.White).clickable { ActivityRecorder.pause() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Pause, tr("Pause"), tint = Color.Black, modifier = Modifier.size(22.dp))
+            }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(TrackstarAccent).clickable { ActivityRecorder.resume() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, tr("Resume"), tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFFF453A).copy(alpha = 0.85f)).clickable(onClick = onFinish),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Stop, tr("Finish"), tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CompactMetric(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
+        RawText(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.45f), maxLines = 1)
+    }
+}
+
+/** The compass heading (degrees from north) while the recorder is open; null without the sensor. */
+@Composable
+private fun rememberCompass(): Float? {
+    val context = LocalContext.current
+    var heading by remember { mutableStateOf<Float?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val sm = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
+        val matrix = FloatArray(9); val angles = FloatArray(3)
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                android.hardware.SensorManager.getRotationMatrixFromVector(matrix, event.values)
+                android.hardware.SensorManager.getOrientation(matrix, angles)
+                val deg = ((Math.toDegrees(angles[0].toDouble()) + 360) % 360).toFloat()
+                // Only when it turns a little, so the map isn't redrawn for every jitter.
+                val last = heading
+                if (last == null || abs(((deg - last + 540) % 360) - 180) > 3) heading = deg
+            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        if (sensor != null) sm.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI)
+        onDispose { sm?.unregisterListener(listener) }
+    }
+    return heading
+}
+
+/** My position on the recording map: a small white disc with an arrow the way I'm heading (a dot
+ *  until there's a heading). Flat, so it turns with the map. */
+@Composable
+@com.google.maps.android.compose.GoogleMapComposable
+private fun HeadingPuck(here: LatLng, direction: Float?) {
+    val state = com.google.maps.android.compose.rememberMarkerState(key = "me", position = here)
+    LaunchedEffect(here) { state.position = here }
+    val hasDirection = direction != null
+    com.google.maps.android.compose.MarkerComposable(hasDirection, state = state, flat = true, rotation = direction ?: 0f,
+        anchor = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), zIndex = 5f) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            if (hasDirection) Icon(Icons.Filled.Navigation, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+            else Box(Modifier.size(12.dp).clip(CircleShape).background(TrackstarAccent))
         }
     }
 }

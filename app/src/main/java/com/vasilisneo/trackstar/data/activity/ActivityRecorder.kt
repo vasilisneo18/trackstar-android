@@ -51,6 +51,8 @@ object ActivityRecorder {
         val state: State = State.Idle,
         val hasGoodSignal: Boolean = false,
         val lastLocation: LatLng? = null,
+        /** The way I'm going from GPS (degrees from north) while moving; null when it isn't known. */
+        val course: Float? = null,
         val route: List<LatLng> = emptyList(),
         val distanceMeters: Double = 0.0,
         val movingSeconds: Int = 0,
@@ -365,7 +367,12 @@ object ActivityRecorder {
     private fun handle(location: Location) {
         val accurate = location.hasAccuracy() && location.accuracy <= 25f
         val point = LatLng(location.latitude, location.longitude)
-        update { copy(lastLocation = point, hasGoodSignal = accurate) }
+        // The GPS course when moving (right even with the phone in a pocket); the map falls back to the compass.
+        val course = location.bearing.takeIf {
+            location.hasBearing() && location.hasSpeed() && location.speed > 1.5f &&
+                (!location.hasBearingAccuracy() || location.bearingAccuracyDegrees < 30f)
+        }
+        update { copy(lastLocation = point, hasGoodSignal = accurate, course = course) }
         val s = _snapshot.value
         if (s.state != State.Recording || !accurate) return
         if (abs(System.currentTimeMillis() - location.time) > 10_000) return
