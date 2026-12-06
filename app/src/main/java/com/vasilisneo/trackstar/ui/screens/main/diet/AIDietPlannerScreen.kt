@@ -1,12 +1,15 @@
 package com.vasilisneo.trackstar.ui.screens.main.diet
 
-// AI Diet Planner — 5-step wizard (body goal, training, food preferences, restrictions & cuisine,
-// notes) calling the same backend Claude diet endpoint iOS uses, then a 7-day preview before
+// AI Diet Planner — wizard (body goal, training, a swipe deck per food group, then restrictions /
+// cuisine / notes) calling the same backend Claude diet endpoint iOS uses, then a 7-day preview before
 // applying the plan to the user's weekly diet. Mirrors AIWorkoutPlannerScreen's structure/visuals.
 
 import com.vasilisneo.trackstar.ui.components.LoadingLabel
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -137,12 +140,24 @@ private fun WizardSection(viewModel: AIDietPlannerViewModel) {
             modifier = Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 12.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
         ) {
-            when (viewModel.step) {
-                0 -> BodyGoalStep(viewModel)
-                1 -> TrainingStep(viewModel)
-                2 -> FoodPrefsStep(viewModel)
-                3 -> RestrictionsStep(viewModel)
-                4 -> NotesStep(viewModel)
+            val group = viewModel.foodGroup(viewModel.step)
+            when {
+                viewModel.step == 0 -> BodyGoalStep(viewModel)
+                viewModel.step == 1 -> TrainingStep(viewModel)
+                group != null -> androidx.compose.runtime.key(group.id) {
+                    FoodSwipeStep(
+                        group = group,
+                        position = viewModel.deckPosition[group.id] ?: 0,
+                        onPosition = { viewModel.deckPosition = viewModel.deckPosition + (group.id to it) },
+                        liked = viewModel.likedFoods[group.id].orEmpty(),
+                        onLiked = { viewModel.likedFoods = viewModel.likedFoods + (group.id to it) },
+                        disliked = viewModel.dislikedFoods,
+                        onDisliked = { viewModel.dislikedFoods = it },
+                        extras = viewModel.extraFoods[group.id].orEmpty(),
+                        onExtras = { viewModel.extraFoods = viewModel.extraFoods + (group.id to it) },
+                    )
+                }
+                else -> PreferencesStep(viewModel)
             }
         }
 
@@ -201,46 +216,59 @@ private fun TrainingStep(viewModel: AIDietPlannerViewModel) {
         StepperRow("Meals per day", "${viewModel.mealsPerDay} meals",
             onDec = { if (viewModel.mealsPerDay > 3) viewModel.mealsPerDay-- },
             onInc = { if (viewModel.mealsPerDay < 6) viewModel.mealsPerDay++ })
+        // Include my workout plan: macros per day from the actual exercises.
+        val on = viewModel.includeWorkoutPlan
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = if (on) 0.1f else 0.06f))
+                    .then(if (on) Modifier.border(1.dp, CompletedGreen.copy(alpha = 0.4f), RoundedCornerShape(14.dp)) else Modifier)
+                    .clickable { viewModel.toggleWorkoutPlan(!on) }.padding(14.dp)) {
+                Icon(if (on) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null,
+                    tint = if (on) CompletedGreen else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Include my workout plan", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Claude will tailor macros per day based on your actual exercises", fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.5f))
+                }
+            }
+            if (on) when {
+                viewModel.loadingWorkoutPlan -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 14.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Finding your workout plan…", fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
+                }
+                viewModel.workoutTrainingDays > 0 -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CheckCircle, null, tint = CompletedGreen.copy(alpha = 0.9f), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.material3.Text(trf("%1\$s training days · %2\$s exercises", viewModel.workoutTrainingDays,
+                            viewModel.workoutExercises), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = CompletedGreen.copy(alpha = 0.9f))
+                    }
+                    // Which week it's from: this one may be only partly planned.
+                    viewModel.workoutWeekStart?.let { start ->
+                        androidx.compose.material3.Text(trf("From the week of %1\$s", start.format(
+                            java.time.format.DateTimeFormatter.ofPattern("d MMM", com.vasilisneo.trackstar.ui.i18n.I18n.locale))),
+                            fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(start = 24.dp))
+                    }
+                }
+                else -> Text("No workout plan in the last 4 weeks.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+            }
+        }
     }
 }
 
 @Composable
-private fun FoodPrefsStep(viewModel: AIDietPlannerViewModel) {
+private fun PreferencesStep(viewModel: AIDietPlannerViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle("Food preferences")
-        Text("Optional — pick foods you'd like to see more of.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
-        LabeledSection("Breakfast") {
-            FlowChips(AiBreakfastFoods, { viewModel.breakfastFoods.contains(it) }) { viewModel.toggleBreakfast(it) }
-        }
-        LabeledSection("Lunch") {
-            FlowChips(AiLunchDinnerFoods, { viewModel.lunchFoods.contains(it) }) { viewModel.toggleLunch(it) }
-        }
-        LabeledSection("Dinner") {
-            FlowChips(AiLunchDinnerFoods, { viewModel.dinnerFoods.contains(it) }) { viewModel.toggleDinner(it) }
-        }
-        LabeledSection("Snacks") {
-            FlowChips(AiSnackFoods, { viewModel.snackFoods.contains(it) }) { viewModel.toggleSnack(it) }
-        }
-    }
-}
-
-@Composable
-private fun RestrictionsStep(viewModel: AIDietPlannerViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        StepTitle("Restrictions & cuisine")
+        StepTitle("Preferences")
         LabeledSection("Dietary restrictions") {
             FlowChips(AiRestrictions, { viewModel.restrictions.contains(it) }) { viewModel.toggleRestriction(it) }
         }
         LabeledSection("Cuisine preference") {
             SegmentedChips(options = AiCuisines, selected = viewModel.cuisine) { viewModel.cuisine = it }
         }
-    }
-}
-
-@Composable
-private fun NotesStep(viewModel: AIDietPlannerViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepTitle("Anything to know?")
         LabeledSection("Additional notes") {
             OutlinedTextField(
                 value = viewModel.additionalNotes, onValueChange = { viewModel.additionalNotes = it },

@@ -18,9 +18,9 @@ interface AiApi {
     suspend fun getUsage(): Response<AiUsageResponse>
 }
 
-// Matches com.fitnessbook.service.AiService.DietPlanInput. `workoutPlanSummary` is optional (the
-// backend calibrates macros around it when present) — omitted here, mirroring the workout planner
-// which likewise sends only what affects generation. All list/string fields are null-safe server-side.
+// Matches com.fitnessbook.service.AiService.DietPlanInput. Foods come as likedFoods (swiped right, by
+// group) and dislikedFoods (swiped away); the per-meal lists are what older apps sent. The optional
+// workoutPlanSummary lets the backend calibrate macros per day. All fields are null-safe server-side.
 data class DietPlanInput(
     val currentWeightKg: Int,
     val targetWeightKg: Int,
@@ -35,6 +35,9 @@ data class DietPlanInput(
     val selectedRestrictions: List<String>,
     val cuisinePreference: String,
     val additionalNotes: String,
+    val likedFoods: Map<String, List<String>> = emptyMap(),
+    val dislikedFoods: List<String> = emptyList(),
+    val workoutPlanSummary: String? = null,
 )
 
 // Raw Claude JSON, same shape the diet prompt asks for and iOS decodes. `days` keys are lowercase

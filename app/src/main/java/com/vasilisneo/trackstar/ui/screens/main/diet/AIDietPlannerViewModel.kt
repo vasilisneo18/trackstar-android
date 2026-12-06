@@ -18,13 +18,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-// Fixed option lists, matching the fields the diet-generation prompt understands. The food chips
-// are preferences passed straight through ("no preference" when none picked), so any sensible set
-// works — these mirror iOS's AIDietPlannerSheet steps.
+// Fixed option lists, matching the fields the diet-generation prompt understands (iOS's
+// AIDietPlannerSheet). Foods are picked from the swipe decks (FoodSwipeDeck.kt).
 val AiTrainingTypes = listOf("Strength Training", "Bodybuilding", "Powerlifting", "CrossFit", "Running", "Cycling", "Team Sports", "General Fitness")
-val AiBreakfastFoods = listOf("Eggs", "Oats", "Greek Yogurt", "Fruit", "Toast", "Pancakes", "Smoothie", "Cereal", "Bacon", "Avocado")
-val AiLunchDinnerFoods = listOf("Chicken", "Beef", "Fish", "Turkey", "Rice", "Pasta", "Salad", "Potatoes", "Vegetables", "Tofu", "Beans", "Quinoa")
-val AiSnackFoods = listOf("Nuts", "Protein Bar", "Fruit", "Yogurt", "Cheese", "Crackers", "Dark Chocolate", "Hummus")
 val AiRestrictions = listOf("Vegetarian", "Vegan", "Pescatarian", "Gluten-Free", "Dairy-Free", "Nut-Free", "Halal", "Kosher", "Keto", "Low-Carb")
 val AiCuisines = listOf("No preference", "Mediterranean", "Asian", "Italian", "Mexican", "Indian", "American", "Middle Eastern")
 
@@ -38,7 +34,7 @@ private val MealTypeLabel = mapOf(
     "breakfast" to "Breakfast", "lunch" to "Lunch", "dinner" to "Dinner", "snack" to "Snack",
 )
 
-// 5-step wizard (body goal, training, food preferences, restrictions & cuisine, notes) that calls
+// Wizard (body goal, training, a swipe deck per food group, then restrictions / cuisine / notes) that calls
 // the same backend Claude diet endpoint iOS uses, then previews the 7-day plan before applying it
 // to the user's weekly diet (replacing it, like iOS's onApply). Mirrors AIWorkoutPlannerViewModel.
 class AIDietPlannerViewModel {
@@ -48,7 +44,10 @@ class AIDietPlannerViewModel {
 
     var step by mutableStateOf(0)
         private set
-    val totalSteps = 5
+    val foodGroups = FoodGroup.all
+    /** Body goal, training, a deck per food group, then restrictions / cuisine / notes. */
+    val totalSteps = 3 + foodGroups.size
+    fun foodGroup(at: Int): FoodGroup? = foodGroups.getOrNull(at - 2)
 
     var currentWeightKg by mutableStateOf(80)
     var targetWeightKg by mutableStateOf(75)
@@ -56,14 +55,26 @@ class AIDietPlannerViewModel {
     var trainingDaysPerWeek by mutableStateOf(4)
     var trainingType by mutableStateOf(AiTrainingTypes.first())
     var mealsPerDay by mutableStateOf(4)
-    var breakfastFoods by mutableStateOf<Set<String>>(emptySet())
+    // The food decks: where each group's deck is up to, what was swiped which way, and anything
+    // typed in under it.
+    var deckPosition by mutableStateOf<Map<String, Int>>(emptyMap())
+    var likedFoods by mutableStateOf<Map<String, List<String>>>(emptyMap())
+    var dislikedFoods by mutableStateOf<List<String>>(emptyList())
+    var extraFoods by mutableStateOf<Map<String, String>>(emptyMap())
+
+    /** Tailor the diet to the workout plan (the fullest of this week and the three before it). */
+    var includeWorkoutPlan by mutableStateOf(false)
         private set
-    var lunchFoods by mutableStateOf<Set<String>>(emptySet())
+    var loadingWorkoutPlan by mutableStateOf(false)
         private set
-    var dinnerFoods by mutableStateOf<Set<String>>(emptySet())
+    var workoutTrainingDays by mutableStateOf(0)
         private set
-    var snackFoods by mutableStateOf<Set<String>>(emptySet())
+    var workoutExercises by mutableStateOf(0)
         private set
+    /** Monday of the week the summary came from. */
+    var workoutWeekStart by mutableStateOf<java.time.LocalDate?>(null)
+        private set
+    private var workoutPlanSummary: String? = null
     var restrictions by mutableStateOf<Set<String>>(emptySet())
         private set
     var cuisine by mutableStateOf(AiCuisines.first())
@@ -107,10 +118,55 @@ class AIDietPlannerViewModel {
         }
     }
 
-    fun toggleBreakfast(f: String) { breakfastFoods = breakfastFoods.toggle(f) }
-    fun toggleLunch(f: String) { lunchFoods = lunchFoods.toggle(f) }
-    fun toggleDinner(f: String) { dinnerFoods = dinnerFoods.toggle(f) }
-    fun toggleSnack(f: String) { snackFoods = snackFoods.toggle(f) }
+    fun toggleWorkoutPlan(on: Boolean) {
+        includeWorkoutPlan = on
+        workoutPlanSummary = null
+        workoutTrainingDays = 0; workoutExercises = 0; workoutWeekStart = null
+        if (on) scope.launch { loadWorkoutSummary() }
+    }
+
+    /** The workout plan to tailor the diet to: the fullest of this week and the three before it (this
+     *  week may be only partly planned so far), the most recent when they tie. */
+    private suspend fun loadWorkoutSummary() {
+        loadingWorkoutPlan = true
+        val planRepository = com.vasilisneo.trackstar.data.workout.PlanRepository()
+        var best: Pair<List<com.vasilisneo.trackstar.data.api.PlannedSessionResponse>, java.time.LocalDate>? = null
+        var bestCount = 0
+        val today = java.time.LocalDate.now()
+        for (back in 0L until 4L) {
+            val date = today.minusWeeks(back)
+            val sessions = (planRepository.getPlan(com.vasilisneo.trackstar.ui.screens.main.workout.weekIdentifierFor(date))
+                as? ApiResult.Success)?.data.orEmpty()
+            if (sessions.size > bestCount) { best = sessions to date; bestCount = sessions.size }
+        }
+        loadingWorkoutPlan = false
+        if (!includeWorkoutPlan) return   // switched off while loading
+        val (sessions, date) = best ?: return
+        val days = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        val byDay = sessions.groupBy { it.day.orEmpty() }
+        workoutPlanSummary = days.joinToString("\n") { day ->
+            val daySessions = byDay[day].orEmpty()
+            if (daySessions.isEmpty()) "$day: Rest"
+            else {
+                val title = daySessions.first().title.orEmpty()
+                val list = daySessions.flatMap { it.exercises.orEmpty() }.joinToString(", ") { ex ->
+                    val sets = ex.sets.orEmpty()
+                    val f = sets.firstOrNull()?.frequencyValue
+                    val amount = when {
+                        f?.reps != null -> "${f.reps} reps"
+                        f?.duration != null -> f.duration
+                        f?.distance != null -> f.distance
+                        else -> ""
+                    }
+                    "${ex.name.orEmpty()} (${sets.size}×$amount)"
+                }
+                "${if (title.isBlank()) day else "$day ($title)"}: $list"
+            }
+        }
+        workoutTrainingDays = days.count { !byDay[it].isNullOrEmpty() }
+        workoutExercises = sessions.sumOf { it.exercises.orEmpty().size }
+        workoutWeekStart = date.with(java.time.DayOfWeek.MONDAY)
+    }
     fun toggleRestriction(r: String) { restrictions = restrictions.toggle(r) }
 
     private fun Set<String>.toggle(v: String) = if (contains(v)) this - v else this + v
@@ -130,13 +186,21 @@ class AIDietPlannerViewModel {
                 trainingDaysPerWeek = trainingDaysPerWeek,
                 trainingType = trainingType,
                 mealsPerDay = mealsPerDay,
-                breakfastFoods = breakfastFoods.toList(),
-                lunchFoods = lunchFoods.toList(),
-                dinnerFoods = dinnerFoods.toList(),
-                snackFoods = snackFoods.toList(),
+                breakfastFoods = emptyList(),
+                lunchFoods = emptyList(),
+                dinnerFoods = emptyList(),
+                snackFoods = emptyList(),
                 selectedRestrictions = restrictions.toList(),
                 cuisinePreference = if (cuisine == AiCuisines.first()) "" else cuisine,
                 additionalNotes = additionalNotes,
+                // The swiped foods (plus anything typed under each deck) by group, and the ones swiped away.
+                likedFoods = foodGroups.mapNotNull { g ->
+                    val typed = extraFoods[g.id].orEmpty().split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+                    val foods = likedFoods[g.id].orEmpty() + typed
+                    if (foods.isEmpty()) null else g.id to foods
+                }.toMap(),
+                dislikedFoods = dislikedFoods,
+                workoutPlanSummary = if (includeWorkoutPlan) workoutPlanSummary else null,
             )
             when (val result = aiRepository.generateDietPlan(input)) {
                 is ApiResult.Success -> generatedDays = result.data.days.orEmpty()
