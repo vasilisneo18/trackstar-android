@@ -4,6 +4,9 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Multipart
+import retrofit2.http.Part
+import okhttp3.MultipartBody
 
 // Protected AI-generation endpoint (/api/ai). Uses NetworkClient.aiApi (120s timeout — a real
 // Claude call, not a quick REST round-trip, matching iOS's APIEndpoint.timeoutInterval override).
@@ -16,6 +19,11 @@ interface AiApi {
 
     @GET("ai/usage")
     suspend fun getUsage(): Response<AiUsageResponse>
+
+    /** A diet plan someone already has (PDF, photo, .docx, text) read into the week; same answer as diet-plan. */
+    @Multipart
+    @POST("ai/diet-import")
+    suspend fun importDietPlan(@Part file: MultipartBody.Part): Response<DietPlanResponse>
 }
 
 // Matches com.fitnessbook.service.AiService.DietPlanInput. Foods come as likedFoods (swiped right, by

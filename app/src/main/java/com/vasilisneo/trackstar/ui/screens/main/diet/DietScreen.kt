@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
@@ -163,6 +164,8 @@ fun DietScreen(
     var editingMeal by remember { mutableStateOf<DietMeal?>(null) }
     var showAddMeal by remember { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
+    var aiMenu by remember { mutableStateOf(false) }
+    var importingDiet by remember { mutableStateOf(false) }
 
     // Re-fetch when the AI planner (a separate route) applies a new plan and bumps the signal, so
     // it shows immediately on return. Keyed on the version, so it only fires on an actual change.
@@ -192,7 +195,16 @@ fun DietScreen(
                         GlassCircleIconButton(onClick = { arranging = true }, contentDescription = "Arrange meals", icon = Icons.Filled.SwapVert)
                         Spacer(modifier = Modifier.size(10.dp))
                     }
-                    GlassCircleIconButton(onClick = { if (canUseAI) onOpenAiPlanner() else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.AiPlanners }, contentDescription = "AI planner", icon = Icons.Filled.AutoAwesome)
+                    // AI: make a plan, or import one someone already has (a PDF, a photo).
+                    Box {
+                        GlassCircleIconButton(onClick = { if (canUseAI) aiMenu = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.AiPlanners }, contentDescription = "AI", icon = Icons.Filled.AutoAwesome)
+                        DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }, shape = RoundedCornerShape(16.dp),
+                            containerColor = Color(0xFF1E1E2A), shadowElevation = 16.dp, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))) {
+                            ContextMenuRow("Create a plan with AI", Icons.Filled.AutoAwesome, Color.White, width = 260.dp) { aiMenu = false; onOpenAiPlanner() }
+                            Box(modifier = Modifier.width(260.dp).height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                            ContextMenuRow("Import a diet (PDF or photo)", Icons.Filled.DocumentScanner, Color.White, width = 260.dp) { aiMenu = false; importingDiet = true }
+                        }
+                    }
                 }
             }
 
@@ -277,6 +289,10 @@ fun DietScreen(
             onSave = { viewModel.addMeal(it); showAddMeal = false },
             onDismiss = { showAddMeal = false },
         )
+    }
+
+    if (importingDiet) {
+        ImportDietScreen(onApply = { viewModel.replaceWeek(it); importingDiet = false }, onClose = { importingDiet = false })
     }
 
     if (arranging) {
@@ -544,10 +560,10 @@ private fun MealContextMenu(expanded: Boolean, onDismiss: () -> Unit, onEdit: ()
 }
 
 @Composable
-private fun ContextMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit) {
+private fun ContextMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, width: Dp = 200.dp, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.width(200.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp)
+        modifier = Modifier.width(width).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp)
     ) {
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = tint)
         Spacer(modifier = Modifier.weight(1f))

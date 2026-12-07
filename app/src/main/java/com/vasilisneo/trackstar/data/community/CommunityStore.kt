@@ -421,7 +421,7 @@ object CommunityStore {
     }
 
     /** The photo at `uri`, upright (EXIF), longest side ≤ maxSide, as JPEG. */
-    private fun jpeg(context: Context, uri: Uri, maxSide: Int): ByteArray? {
+    internal fun jpeg(context: Context, uri: Uri, maxSide: Int): ByteArray? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null

@@ -30,9 +30,6 @@ private val DayDisplayName = mapOf(
     "monday" to "Monday", "tuesday" to "Tuesday", "wednesday" to "Wednesday", "thursday" to "Thursday",
     "friday" to "Friday", "saturday" to "Saturday", "sunday" to "Sunday",
 )
-private val MealTypeLabel = mapOf(
-    "breakfast" to "Breakfast", "lunch" to "Lunch", "dinner" to "Dinner", "snack" to "Snack",
-)
 
 // Wizard (body goal, training, a swipe deck per food group, then restrictions / cuisine / notes) that calls
 // the same backend Claude diet endpoint iOS uses, then previews the 7-day plan before applying it
@@ -222,12 +219,7 @@ class AIDietPlannerViewModel {
         if (isApplying) return
         isApplying = true
         scope.launch {
-            val week = mutableMapOf<String, List<DietMeal>>()
-            for (day in DayOrder) {
-                val dayPlan = generatedDays[day] ?: continue
-                val meals = dayPlan.meals.orEmpty().map { it.toDietMeal() }
-                if (meals.isNotEmpty()) week[DayDisplayName[day] ?: continue] = meals
-            }
+            val week = weekFrom(generatedDays)
             when (dietRepository.saveDiet(WeeklyDietPlanDto(week))) {
                 is ApiResult.Success -> onDone(true)
                 is ApiResult.Error -> onDone(false)
@@ -239,9 +231,20 @@ class AIDietPlannerViewModel {
     fun dispose() { scope.cancel() }
 }
 
+/** The AI's days ("monday"…) as the diet plan's ("Monday"…), days without meals left out. */
+internal fun weekFrom(days: Map<String, DietPlanDay>): Map<String, List<DietMeal>> {
+    val week = mutableMapOf<String, List<DietMeal>>()
+    for (day in DayOrder) {
+        val meals = days[day]?.meals.orEmpty().map { it.toDietMeal() }
+        if (meals.isNotEmpty()) week[DayDisplayName[day] ?: continue] = meals
+    }
+    return week
+}
+
+/** An AI meal; its type (breakfast … supper, lowercase) as one of the eight, else a Snack. */
 private fun com.vasilisneo.trackstar.data.api.DietPlanMeal.toDietMeal(): DietMeal = DietMeal(
     id = UUID.randomUUID().toString(),
-    type = MealTypeLabel[type?.lowercase()] ?: "Snack",
+    type = "Snack",
     name = name ?: "",
     foods = foods.orEmpty().map { food ->
         FoodItem(
@@ -255,4 +258,4 @@ private fun com.vasilisneo.trackstar.data.api.DietPlanMeal.toDietMeal(): DietMea
         )
     },
     notes = notes ?: "",
-)
+).withType(MealType.entries.firstOrNull { it.label.equals(type, ignoreCase = true) } ?: MealType.SNACK)

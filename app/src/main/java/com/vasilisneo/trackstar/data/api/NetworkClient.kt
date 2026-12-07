@@ -71,7 +71,9 @@ object NetworkClient {
     // interceptor/authenticator as the default client, just a longer timeout.
     private val aiOkHttp: OkHttpClient = okHttp.newBuilder()
         .connectTimeout(120, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        // Reading a whole week out of an imported diet plan can take a minute or more.
+        .readTimeout(180, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     private val aiRetrofit: Retrofit = retrofit.newBuilder()

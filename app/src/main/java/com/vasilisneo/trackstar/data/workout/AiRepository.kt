@@ -8,6 +8,9 @@ import com.vasilisneo.trackstar.data.api.WorkoutPlanInput
 import com.vasilisneo.trackstar.data.api.WorkoutPlanResponse
 import com.vasilisneo.trackstar.data.auth.ApiResult
 import com.vasilisneo.trackstar.data.auth.apiCall
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 // `open` so test fakes can override these when constructor-injected into the AI planner view models.
 open class AiRepository {
@@ -21,4 +24,9 @@ open class AiRepository {
 
     open suspend fun getUsage(): ApiResult<AiUsageResponse> =
         apiCall { api.getUsage() }
+
+    open suspend fun importDietPlan(file: ByteArray, filename: String, mimeType: String): ApiResult<DietPlanResponse> {
+        val part = MultipartBody.Part.createFormData("file", filename, file.toRequestBody(mimeType.toMediaTypeOrNull()))
+        return apiCall { api.importDietPlan(part) }
+    }
 }

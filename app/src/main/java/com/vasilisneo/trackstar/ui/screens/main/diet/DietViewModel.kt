@@ -88,6 +88,13 @@ class DietViewModel(
             else list.toMutableList().apply { add(insertIndex(meal.mealType, list), meal) })
     }
 
+    /** A whole week, replacing the plan (an imported diet). */
+    fun replaceWeek(week: Map<String, List<DietMeal>>) {
+        weeklyPlan = week
+        if (athleteId == null) DietRefreshSignal.publish(weeklyPlan)
+        sync()
+    }
+
     /** The day's meals in a new order (Arrange meals). */
     fun reorderMeals(meals: List<DietMeal>) = update(currentDay, meals)
 
