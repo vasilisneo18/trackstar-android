@@ -333,13 +333,15 @@ fun AddMealSheet(
     )
 }
 
-/** The meal types as pills that wrap onto a second row; the pick is the meal's title unless it's named. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** The meal types as one row of pills that scrolls sideways; the pick is the meal's title unless
+ *  it's named. Opens scrolled to the meal's type (a Supper being edited). */
 @Composable
 private fun TypePills(selected: MealType, onSelect: (MealType) -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        MealType.entries.forEach { t ->
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = (MealType.entries.indexOf(selected) - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth()) {
+        items(MealType.entries.size) { i -> val t = MealType.entries[i]
             val on = t == selected
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
