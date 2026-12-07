@@ -157,6 +157,7 @@ fun WorkoutScreen(
     // Refresh the plan whenever the app returns to the foreground, so a coach's plan change made
     // while the athlete was away shows up without a manual reopen (mirrors iOS's refresh-on-appear).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        viewModel.catchUpWithToday()
         viewModel.fetch()
         viewModel.loadBookings()
     }

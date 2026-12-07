@@ -191,6 +191,16 @@ class WorkoutViewModel(
 
     init { fetch(); loadLastWeek(); loadBookings() }
 
+    // The day it was when Home last looked. If the app was left open on today and the date has
+    // since changed (past midnight), Home moves on to the new today instead of staying on yesterday.
+    private var lastSeenToday = LocalDate.now()
+
+    fun catchUpWithToday() {
+        val today = LocalDate.now()
+        if (today != lastSeenToday && selectedDate == lastSeenToday) goToDate(today)
+        lastSeenToday = today
+    }
+
     fun goToDate(date: LocalDate) {
         val weekChanged = weekIdentifierFor(date) != weekIdentifierFor(selectedDate)
         selectedDate = date
