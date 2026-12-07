@@ -967,17 +967,9 @@ private fun SkipExerciseMenu(label: String, onSkip: () -> Unit, onEdit: (() -> U
         ) {
             Icon(Icons.Filled.MoreHoriz, contentDescription = tr(label), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
         }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (onEdit != null) androidx.compose.material3.DropdownMenuItem(
-                text = { Text("Edit exercise") },
-                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                onClick = { open = false; onEdit() },
-            )
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(label) },
-                leadingIcon = { Icon(Icons.Filled.SkipNext, contentDescription = null) },
-                onClick = { open = false; onSkip() },
-            )
+        com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onEdit != null) com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Edit exercise", Icons.Filled.Edit) { open = false; onEdit() }
+            com.vasilisneo.trackstar.ui.screens.main.community.MenuItem(label, Icons.Filled.SkipNext) { open = false; onSkip() }
         }
     }
 }

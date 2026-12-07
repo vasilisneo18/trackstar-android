@@ -364,17 +364,8 @@ private fun BookedMenu(onWithdraw: () -> Unit) {
             Icons.Filled.MoreVert, contentDescription = "Booking options", tint = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.padding(start = 4.dp).size(24.dp).clip(RoundedCornerShape(50)).clickable { open = true },
         )
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            containerColor = Color(0xFF1F1F2B),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            DropdownMenuItem(
-                text = { Text("Withdraw from session", color = Color(0xFFE5484D)) },
-                leadingIcon = { Icon(Icons.Filled.EventBusy, null, tint = Color(0xFFE5484D)) },
-                onClick = { open = false; onWithdraw() },
-            )
+        com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = open, onDismissRequest = { open = false }) {
+            com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Withdraw from session", Icons.Filled.EventBusy, destructive = true) { open = false; onWithdraw() }
         }
     }
 }

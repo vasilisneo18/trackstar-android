@@ -476,27 +476,10 @@ private fun CoachSlotCard(
         Box {
             Icon(Icons.Filled.MoreVert, contentDescription = "Session options", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(24.dp).clip(CircleShape).clickable { menuOpen = true })
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = Color(0xFF1F1F2B),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Edit session", color = Color.White) },
-                    leadingIcon = { Icon(Icons.Filled.Edit, null, tint = Color.White.copy(alpha = 0.8f)) },
-                    onClick = { menuOpen = false; onEdit() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Cancel this session", color = Color.White) },
-                    leadingIcon = { Icon(Icons.Filled.EventBusy, null, tint = Color.White.copy(alpha = 0.8f)) },
-                    onClick = { menuOpen = false; onCancel() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete permanently", color = Color(0xFFE5484D)) },
-                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, null, tint = Color(0xFFE5484D)) },
-                    onClick = { menuOpen = false; onDeletePermanently() },
-                )
+            com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Edit session", Icons.Filled.Edit) { menuOpen = false; onEdit() }
+                com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Cancel this session", Icons.Filled.EventBusy) { menuOpen = false; onCancel() }
+                com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Delete permanently", Icons.Filled.DeleteOutline, destructive = true) { menuOpen = false; onDeletePermanently() }
             }
         }
     }
