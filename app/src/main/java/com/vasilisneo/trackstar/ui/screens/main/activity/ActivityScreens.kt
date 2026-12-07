@@ -368,38 +368,7 @@ fun ActivityCarouselCard(activities: List<RecordedActivity>, onOpen: (RecordedAc
             color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 18.dp))
         Spacer(Modifier.height(8.dp))
         HorizontalPager(state = pager) { page ->
-            val a = activities[page]
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onOpen(a) }
-                    .padding(horizontal = 18.dp, vertical = 6.dp)
-            ) {
-                // The type badge sits on the thumbnail's corner, outside its rounded clip (like iOS),
-                // so the corner radius doesn't cut through the figure.
-                Box(modifier = Modifier.size(72.dp)) {
-                    Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)),
-                        contentAlignment = Alignment.Center) {
-                        if (a.isIndoor) CardioBackdrop(Modifier.fillMaxSize(), type = a.activityType, icon = a.icon(), iconSize = 30.dp, beltHeight = 13.dp)
-                        else if (a.coordinates.size > 1) RouteSketch(a.coordinates, Modifier.fillMaxSize().padding(10.dp))
-                        // No GPS route (e.g. recorded indoors) — same placeholder as iOS's location.slash.
-                        else Icon(Icons.Filled.LocationOff, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(22.dp))
-                    }
-                    Box(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(22.dp)
-                        .border(2.dp, Color(0xFF1F1F29), CircleShape).padding(2.dp).clip(CircleShape).background(Color.White),
-                        contentAlignment = Alignment.Center) {
-                        Icon(a.icon(), contentDescription = null, tint = Color.Black, modifier = Modifier.size(12.dp))
-                    }
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(a.displayTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2)
-                    Text("${ActivityFormat.distance(a.distanceMeters)} km · ${ActivityFormat.duration(a.movingSeconds)}",
-                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
-                }
-                Text(ActivityFormat.headline(a), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 12.dp, vertical = 8.dp))
-            }
+            ActivityCarouselPage(activities[page], onOpen)
         }
         if (activities.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)) {
@@ -408,6 +377,70 @@ fun ActivityCarouselCard(activities: List<RecordedActivity>, onOpen: (RecordedAc
                 }
             }
         }
+    }
+}
+
+/** One activity in the carousel: name and start time, then distance / time / pace, then a large
+ *  map of the route (iOS: ActivityCarouselCard.page(for:)). */
+@Composable
+private fun ActivityCarouselPage(a: RecordedActivity, onOpen: (RecordedActivity) -> Unit) {
+    val open = { onOpen(a) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = open)
+            .padding(horizontal = 18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Icon(a.icon(), contentDescription = null, tint = TrackstarAccent, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                RawText(a.displayTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                RawText(java.time.Instant.ofEpochMilli(a.startedAt).atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)),
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.3f),
+                modifier = Modifier.size(20.dp))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            carouselStats(a).forEach { (value, unit, label) ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        RawText(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                            modifier = Modifier.alignByBaseline())
+                        if (unit.isNotEmpty()) RawText(" $unit", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.5f), maxLines = 1, modifier = Modifier.alignByBaseline())
+                    }
+                    Text(label, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)),
+            contentAlignment = Alignment.Center) {
+            when {
+                a.isIndoor -> CardioBackdrop(Modifier.fillMaxSize(), type = a.activityType, icon = a.icon(), iconSize = 44.dp, beltHeight = 22.dp)
+                a.coordinates.size > 1 -> com.vasilisneo.trackstar.ui.screens.main.community.RouteMap(a.coordinates, Modifier.fillMaxSize(), onClick = open)
+                // No GPS route — same placeholder as iOS's location.slash.
+                else -> Icon(Icons.Filled.LocationOff, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(28.dp))
+            }
+        }
+    }
+}
+
+/** Distance, time, and pace (runs / walks / hikes), speed (rides) or runs (slopes). */
+private fun carouselStats(a: RecordedActivity): List<Triple<String, String, String>> = buildList {
+    add(Triple(ActivityFormat.distance(a.distanceMeters), "km", "Distance"))
+    add(Triple(ActivityFormat.duration(a.movingSeconds), "", "Time"))
+    val slopes = a.slopes
+    when {
+        slopes != null -> add(Triple("${slopes.runCount}", "", "Runs"))
+        a.activityType.usesPace -> add(Triple(ActivityFormat.pace(a.paceSecondsPerKm), "/km", "Avg pace"))
+        else -> add(Triple(ActivityFormat.speed(a.speedKmh), "km/h", "Avg speed"))
     }
 }
 

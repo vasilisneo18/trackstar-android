@@ -317,7 +317,7 @@ fun PageDots(count: Int, current: Int) {
 
 /** The route on a dark lite map (a cheap bitmap — feeds scroll past the same posts often). */
 @Composable
-fun RouteMap(points: List<LatLng>, modifier: Modifier = Modifier) {
+fun RouteMap(points: List<LatLng>, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val camera = rememberCameraPositionState()
     val bounds = remember(points) { LatLngBounds.builder().apply { points.forEach { include(it) } }.build() }
     Box(modifier.background(Color(0xFF1D2533))) {
@@ -334,7 +334,7 @@ fun RouteMap(points: List<LatLng>, modifier: Modifier = Modifier) {
             Polyline(points = points, color = TrackstarAccent, width = 10f)
         }
         // Swipes go to the pager, not the map.
-        Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {})
+        Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick))
     }
 }
 
