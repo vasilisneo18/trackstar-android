@@ -38,6 +38,7 @@ import com.vasilisneo.trackstar.ui.screens.main.diet.DaySelector
 import com.vasilisneo.trackstar.ui.screens.main.diet.DietViewModel
 import com.vasilisneo.trackstar.ui.screens.main.diet.EmptyMeals
 import com.vasilisneo.trackstar.ui.screens.main.diet.MealCard
+import com.vasilisneo.trackstar.ui.screens.main.diet.MealGroups
 import com.vasilisneo.trackstar.ui.screens.main.diet.MealType
 import com.vasilisneo.trackstar.ui.screens.main.diet.mealType
 import com.vasilisneo.trackstar.ui.screens.main.diet.NutritionCard
@@ -75,15 +76,10 @@ fun AthleteDietTab(viewModel: DietViewModel, modifier: Modifier = Modifier) {
                 if (meals.isEmpty()) {
                     item { EmptyMeals() }
                 } else {
-                    items(meals, key = { it.id }) { meal ->
-                        MealCard(
-                            meal = meal,
-                            canConsume = false, // coach never consumes on the athlete's behalf
-                            onToggle = {},
-                            onEdit = { editingMeal = meal },
-                            onDelete = { viewModel.removeMeal(meal.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-                        )
+                    item {
+                        MealGroups(meals, Modifier.padding(horizontal = 16.dp)) { meal ->
+                            MealCard(meal = meal, onEdit = { editingMeal = meal }, onDelete = { viewModel.removeMeal(meal.id) })
+                        }
                     }
                 }
             }

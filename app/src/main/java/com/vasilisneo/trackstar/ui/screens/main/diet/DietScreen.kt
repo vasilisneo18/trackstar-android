@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
@@ -59,6 +60,8 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
+import com.vasilisneo.trackstar.ui.i18n.tr
+import androidx.compose.material3.Text as RawText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -158,7 +161,6 @@ fun DietScreen(
     val headerFill = HeaderTint.copy(alpha = 0.82f).compositeOver(currentAppTheme.gradientTop.compositeOver(Color.Black))
     val titleCollapse = collapse
     val meals = viewModel.activeMeals
-    val canConsume = viewModel.canConsumeToday
 
     // Long-press "Edit" and the floating "Add meal" pill both open AddMealSheet.
     var editingMeal by remember { mutableStateOf<DietMeal?>(null) }
@@ -246,22 +248,13 @@ fun DietScreen(
                     }
                 }
                 // Calorie ring + macros live on the Home Diet card now.
-                item {
-                    Text("Meals", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 12.dp))
-                }
                 if (meals.isEmpty()) {
                     item { EmptyMeals() }
                 } else {
-                    items(meals, key = { it.id }) { meal ->
-                        MealCard(
-                            meal = meal,
-                            canConsume = canConsume,
-                            onToggle = { viewModel.toggleConsumed(meal.id) },
-                            onEdit = { editingMeal = meal },
-                            onDelete = { viewModel.removeMeal(meal.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-                        )
+                    item {
+                        MealGroups(meals, Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) { meal ->
+                            MealCard(meal = meal, onEdit = { editingMeal = meal }, onDelete = { viewModel.removeMeal(meal.id) })
+                        }
                     }
                 }
             }
@@ -424,17 +417,42 @@ private fun MacroBar(label: String, consumed: Double, total: Double, color: Colo
     }
 }
 
+// MARK: - Meals grouped by type
+
+/** A day's meals in the order they were arranged, a heading over each run of the same type
+ *  (Breakfast, then Snack, then Lunch…); the cards show the meal's own name and calories.
+ *  iOS: DietMealGroups. */
+@Composable
+internal fun MealGroups(meals: List<DietMeal>, modifier: Modifier = Modifier, card: @Composable (DietMeal) -> Unit) {
+    val runs = remember(meals) {
+        val out = mutableListOf<MutableList<DietMeal>>()
+        meals.forEach { m -> if (out.lastOrNull()?.first()?.mealType == m.mealType) out.last().add(m) else out.add(mutableListOf(m)) }
+        out
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        runs.forEach { run ->
+            val t = run.first().mealType
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Icon(t.icon, contentDescription = null, tint = t.color, modifier = Modifier.size(16.dp))
+                    Text(t.label, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                run.forEach { meal -> androidx.compose.runtime.key(meal.id) { card(meal) } }
+            }
+        }
+    }
+}
+
 // MARK: - Meal card
 
-// Ports iOS's DietMealCard: swipe right to consume / left to un-consume (only for today, revealing a
-// colored background + icon and firing at an 80dp threshold), long-press for the Edit/Delete menu,
-// tap to expand the food list. The 44dp circle toggles consume too (matching iOS's tap target).
+// Ports iOS's DietMealCard: the meal's name, its calories and P/C/F, and an "N ingredients" row
+// that opens the foods below (outlined in the accent while open, like an open session on Home).
+// Long-press for Edit / Delete. Eating is ticked off on Home, not here.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MealCard(
     meal: DietMeal,
-    canConsume: Boolean,
-    onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -442,81 +460,58 @@ internal fun MealCard(
     var expanded by remember(meal.id) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val offsetX = remember(meal.id) { Animatable(0f) }
-    val thresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
-    val mt = meal.mealType
-    val nameColor = if (meal.isConsumed) Color.White.copy(alpha = 0.45f) else Color.White
+    val accent = TrackstarAccent
+    val shape = RoundedCornerShape(22.dp)
+    val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(300), label = "chevron")
 
-    Box(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
-        SwipeBackground(offsetX.value, meal.isConsumed, canConsume, thresholdPx)
-
+    Box(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .then(
-                    if (canConsume) Modifier.pointerInput(meal.id, meal.isConsumed) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (abs(offsetX.value) >= thresholdPx) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onToggle()
-                                }
-                                // Critically damped (no overshoot): an underdamped spring springs
-                                // PAST zero to the other side, briefly flashing the opposite swipe
-                                // background as it settles.
-                                scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f)) }
-                            },
-                            onHorizontalDrag = { _, delta ->
-                                // Consumed meals only swipe left (to un-consume); planned meals only right.
-                                val next = (offsetX.value + delta * 0.75f).let { if (meal.isConsumed) it.coerceAtMost(0f) else it.coerceAtLeast(0f) }
-                                scope.launch { offsetX.snapTo(next) }
-                            },
-                        )
-                    } else Modifier
-                )
-                .background(CardFill)
+            modifier = Modifier.fillMaxWidth().clip(shape)
+                .background(if (expanded) accent.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.06f))
+                .then(if (expanded) Modifier.border(1.dp, accent.copy(alpha = 0.35f), shape) else Modifier)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClick = { if (meal.foods.isNotEmpty()) expanded = !expanded },
+                    onClick = {},
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuOpen = true },
                 )
-                .animateContentSize()
+                .animateContentSize(spring(dampingRatio = 1f, stiffness = 500f))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                // Consume toggle (type icon → green check).
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                        .background(if (meal.isConsumed) Color(0xFF34C759) else Color.White.copy(alpha = 0.12f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = canConsume, onClick = onToggle)
-                ) {
-                    if (meal.isConsumed) Icon(Icons.Filled.Check, contentDescription = "Consumed", tint = Color.White, modifier = Modifier.size(15.dp))
-                    else Icon(mt.icon, contentDescription = null, tint = mt.color, modifier = Modifier.size(15.dp))
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(mt.label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = nameColor)
-                    val subtitle = if (meal.foods.isNotEmpty()) meal.foods.joinToString(" · ") { it.name } else meal.name
-                    if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f), maxLines = 1)
-                }
-                if (meal.totalCalories > 0) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${meal.totalCalories}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (meal.isConsumed) Color.White.copy(alpha = 0.4f) else Color.White)
-                        Text("kcal", fontSize = 11.sp, color = Color.White.copy(alpha = 0.35f))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RawText(meal.cardTitle(), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RawText("${meal.totalCalories} kcal", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.8f))
+                    if (meal.foods.isNotEmpty()) {
+                        MacroBadge("P", meal.totalProtein, Color(0xFF0A84FF), 13)
+                        MacroBadge("C", meal.totalCarbs, Color(0xFF64D2FF), 13)
+                        MacroBadge("F", meal.totalFat, Color(0xFFFF9500), 13)
                     }
                 }
-                if (meal.foods.isNotEmpty()) {
-                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f))
-                }
             }
-            if (expanded && meal.foods.isNotEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    meal.foods.forEach { food -> FoodRow(food) }
+            if (meal.foods.isNotEmpty()) {
+                // Open / close the ingredients (the whole row is tappable).
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { expanded = !expanded }
+                ) {
+                    RawText(if (meal.foods.size == 1) tr("1 ingredient") else "${meal.foods.size} ${tr("ingredients")}",
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
+                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Color.White.copy(alpha = 0.5f),
+                        modifier = Modifier.size(18.dp).rotate(chevron))
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = expanded,
+                    enter = androidx.compose.animation.fadeIn(tween(200, delayMillis = 100)),
+                    exit = androidx.compose.animation.fadeOut(tween(100)),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            meal.foods.forEach { food -> FoodRow(food) }
+                        }
+                    }
                 }
             }
         }
@@ -525,22 +520,11 @@ internal fun MealCard(
     }
 }
 
-// Swipe reveal behind the card: green + check when consuming (right), neutral + undo when
-// un-consuming (left). Background intensity tracks how far past the threshold you've dragged.
-@Composable
-private fun androidx.compose.foundation.layout.BoxScope.SwipeBackground(offset: Float, isConsumed: Boolean, canConsume: Boolean, thresholdPx: Float) {
-    val progress = (abs(offset) / thresholdPx).coerceIn(0f, 1f)
-    val past = abs(offset) >= thresholdPx
-    when {
-        canConsume && offset > 0f -> Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier.matchParentSize().background(Color(0xFF34C759).copy(alpha = 0.25f + progress * 0.55f)).padding(start = 20.dp)
-        ) { Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (past) 25.dp else 22.dp)) }
-        canConsume && offset < 0f -> Box(
-            contentAlignment = Alignment.CenterEnd,
-            modifier = Modifier.matchParentSize().background(Color.White.copy(alpha = 0.05f + progress * 0.1f)).padding(end = 20.dp)
-        ) { Icon(Icons.Filled.Replay, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(if (past) 25.dp else 22.dp)) }
-    }
+/** Its name; an older meal saved without one (or named only by its type) is called by its foods. */
+private fun DietMeal.cardTitle(): String {
+    val n = name.trim()
+    if (n.isNotEmpty() && MealType.entries.none { it.label == n }) return n
+    return foods.joinToString(", ") { it.name }.ifEmpty { tr(mealType.label) }
 }
 
 @Composable
@@ -571,27 +555,32 @@ private fun ContextMenuRow(label: String, icon: androidx.compose.ui.graphics.vec
     }
 }
 
+/** One ingredient: name and amount on the left, calories over its P/C/F on the right. */
 @Composable
 private fun FoodRow(food: FoodItem) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(food.name, fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
-            if (food.amount.isNotBlank()) Text(food.amount, fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f))
+            Text(food.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.9f))
+            if (food.amount.isNotBlank()) Text(food.amount, fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MacroBadge("P", food.protein, Color(0xFF0A84FF))
-            MacroBadge("C", food.carbs, Color(0xFF64D2FF))
-            MacroBadge("F", food.fat, Color(0xFFFF9500))
-            if (food.calories > 0) Text("${food.calories} kcal", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.45f))
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (food.calories > 0) RawText("${food.calories} kcal", fontSize = 14.sp, color = Color.White.copy(alpha = 0.55f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MacroBadge("P", food.protein, Color(0xFF0A84FF), 12)
+                MacroBadge("C", food.carbs, Color(0xFF64D2FF), 12)
+                MacroBadge("F", food.fat, Color(0xFFFF9500), 12)
+            }
         }
     }
 }
 
 @Composable
-private fun MacroBadge(label: String, value: Double, color: Color) {
+private fun MacroBadge(label: String, value: Double, color: Color, size: Int = 11) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(if (value % 1.0 == 0.0) "${value.toInt()}" else String.format(Locale.ENGLISH, "%.1f", value), fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+        RawText(label, fontSize = (size - 1).sp, fontWeight = FontWeight.Bold, color = color)
+        RawText(if (value > 0) "${value.roundToInt()}g" else "-", fontSize = size.sp, fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.6f))
     }
 }
 

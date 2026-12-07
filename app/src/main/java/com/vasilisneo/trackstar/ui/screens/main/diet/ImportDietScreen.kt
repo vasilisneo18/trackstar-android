@@ -246,9 +246,7 @@ private fun ResultView(week: Map<String, List<DietMeal>>, onApply: () -> Unit, o
         WeekDays.firstOrNull { week[it].orEmpty().isNotEmpty() }?.let { day ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(day, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
-                week[day].orEmpty().forEach { meal ->
-                    MealCard(meal = meal, canConsume = false, onToggle = {}, onEdit = {}, onDelete = {})
-                }
+                MealGroups(week[day].orEmpty()) { meal -> MealCard(meal = meal, onEdit = {}, onDelete = {}) }
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
