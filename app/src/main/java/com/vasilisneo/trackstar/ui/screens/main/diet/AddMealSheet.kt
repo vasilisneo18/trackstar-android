@@ -113,7 +113,7 @@ fun AddMealSheet(
         scope.launch { sheetState.hide(); after() }
     }
 
-    var type by remember { mutableStateOf(lockedType ?: existing?.let { MealType.from(it.type) } ?: suggestedType(dayMeals)) }
+    var type by remember { mutableStateOf(lockedType ?: existing?.mealType ?: suggestedType(dayMeals)) }
     // A name that was only the meal type is shown as the type, so switching type renames it.
     var name by remember { mutableStateOf(existing?.name?.takeUnless { n -> MealType.entries.any { it.label == n } } ?: "") }
     var foods by remember { mutableStateOf(existing?.foods.orEmpty()) }
@@ -164,7 +164,7 @@ fun AddMealSheet(
             return
         }
         val base = existing ?: DietMeal(id = UUID.randomUUID().toString(), type = type.label)
-        val meal = base.copy(type = type.label, name = name.trim(), foods = foods)
+        val meal = base.withType(type).copy(name = name.trim(), foods = foods)
         close { onSave(meal) }
     }
 
@@ -333,18 +333,20 @@ fun AddMealSheet(
     )
 }
 
-/** Breakfast · Lunch · Dinner · Snack as one slim row of pills; the pick is the meal's title unless it's named. */
+/** The meal types as pills that wrap onto a second row; the pick is the meal's title unless it's named. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TypePills(selected: MealType, onSelect: (MealType) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         MealType.entries.forEach { t ->
             val on = t == selected
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f).height(36.dp).clip(CircleShape)
+                modifier = Modifier.height(36.dp).clip(CircleShape)
                     .background(if (on) t.color.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f))
                     .then(if (on) Modifier.border(1.5.dp, t.color.copy(alpha = 0.6f), CircleShape) else Modifier)
-                    .clickable { onSelect(t) }.padding(horizontal = 6.dp),
+                    .clickable { onSelect(t) }.padding(horizontal = 12.dp),
             ) {
                 Icon(t.icon, null, tint = if (on) t.color else Color.White.copy(alpha = 0.45f), modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(4.dp))
@@ -403,7 +405,7 @@ private fun AddedFoods(foods: List<FoodItem>, onOpen: (FoodItem) -> Unit, onRemo
 /** The first of breakfast, lunch, dinner the day hasn't got yet; a snack once it has all three.
  *  (Plans are built ahead for the week, so the time of day says nothing.) */
 private fun suggestedType(dayMeals: List<DietMeal>): MealType {
-    val have = dayMeals.map { MealType.from(it.type) }.toSet()
+    val have = dayMeals.map { it.mealType }.toSet()
     return listOf(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER).firstOrNull { it !in have } ?: MealType.SNACK
 }
 

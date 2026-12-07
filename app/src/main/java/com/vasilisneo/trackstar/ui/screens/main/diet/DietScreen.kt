@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
@@ -161,6 +162,7 @@ fun DietScreen(
     // Long-press "Edit" and the floating "Add meal" pill both open AddMealSheet.
     var editingMeal by remember { mutableStateOf<DietMeal?>(null) }
     var showAddMeal by remember { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
 
     // Re-fetch when the AI planner (a separate route) applies a new plan and bumps the signal, so
     // it shows immediately on return. Keyed on the version, so it only fires on an actual change.
@@ -185,6 +187,11 @@ fun DietScreen(
                     Spacer(modifier = Modifier.size(12.dp))
                     Text("Diet Plan", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.alpha(frostProgress))
                     Spacer(modifier = Modifier.weight(1f))
+                    // Put the day's meals in order (once there are two to order).
+                    if (meals.size > 1) {
+                        GlassCircleIconButton(onClick = { arranging = true }, contentDescription = "Arrange meals", icon = Icons.Filled.SwapVert)
+                        Spacer(modifier = Modifier.size(10.dp))
+                    }
                     GlassCircleIconButton(onClick = { if (canUseAI) onOpenAiPlanner() else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.AiPlanners }, contentDescription = "AI planner", icon = Icons.Filled.AutoAwesome)
                 }
             }
@@ -270,6 +277,10 @@ fun DietScreen(
             onSave = { viewModel.addMeal(it); showAddMeal = false },
             onDismiss = { showAddMeal = false },
         )
+    }
+
+    if (arranging) {
+        ArrangeMealsSheet(meals = meals, onReorder = { viewModel.reorderMeals(it) }, onDismiss = { arranging = false })
     }
 
     // Long-press → Edit a single meal.
@@ -418,7 +429,7 @@ internal fun MealCard(
     val scope = rememberCoroutineScope()
     val offsetX = remember(meal.id) { Animatable(0f) }
     val thresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
-    val mt = MealType.from(meal.type)
+    val mt = meal.mealType
     val nameColor = if (meal.isConsumed) Color.White.copy(alpha = 0.45f) else Color.White
 
     Box(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
@@ -472,7 +483,7 @@ internal fun MealCard(
                     else Icon(mt.icon, contentDescription = null, tint = mt.color, modifier = Modifier.size(15.dp))
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(meal.type, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = nameColor)
+                    Text(mt.label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = nameColor)
                     val subtitle = if (meal.foods.isNotEmpty()) meal.foods.joinToString(" · ") { it.name } else meal.name
                     if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f), maxLines = 1)
                 }

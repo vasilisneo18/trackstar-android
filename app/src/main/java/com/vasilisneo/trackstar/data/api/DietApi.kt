@@ -82,6 +82,8 @@ data class DietMeal(
     val notes: String = "",
     val time: Double? = null,
     val isConsumed: Boolean = false,
+    /** A newer meal type (Brunch, Pre-workout…); `type` then holds the nearest original. */
+    val kind: String? = null,
 ) {
     val totalCalories: Int get() = foods.sumOf { it.calories }
     val totalProtein: Double get() = foods.sumOf { it.protein }

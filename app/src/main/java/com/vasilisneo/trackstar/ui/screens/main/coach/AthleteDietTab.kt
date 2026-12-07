@@ -39,6 +39,7 @@ import com.vasilisneo.trackstar.ui.screens.main.diet.DietViewModel
 import com.vasilisneo.trackstar.ui.screens.main.diet.EmptyMeals
 import com.vasilisneo.trackstar.ui.screens.main.diet.MealCard
 import com.vasilisneo.trackstar.ui.screens.main.diet.MealType
+import com.vasilisneo.trackstar.ui.screens.main.diet.mealType
 import com.vasilisneo.trackstar.ui.screens.main.diet.NutritionCard
 import com.vasilisneo.trackstar.ui.screens.main.diet.PlanDietSheet
 
@@ -91,7 +92,7 @@ fun AthleteDietTab(viewModel: DietViewModel, modifier: Modifier = Modifier) {
         editingMeal?.let { target ->
             AddMealSheet(
                 existing = target,
-                lockedType = MealType.from(target.type),
+                lockedType = target.mealType,
                 onSave = { viewModel.addMeal(it); editingMeal = null },
                 onDismiss = { editingMeal = null },
             )

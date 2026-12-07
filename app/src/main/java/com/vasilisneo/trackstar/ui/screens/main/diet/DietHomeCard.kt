@@ -298,12 +298,12 @@ private fun ShowMealsRow(count: Int, open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-private fun DietMeal.title(): String = name.ifBlank { tr(MealType.from(type).label) }
+private fun DietMeal.title(): String = name.ifBlank { tr(mealType.label) }
 
 /** A meal as a small card, like a session's exercises: tap it for its ingredients. */
 @Composable
 private fun HomeMealCard(meal: DietMeal, onClick: () -> Unit, onLongPress: (() -> Unit)?) {
-    val type = MealType.from(meal.type)
+    val type = meal.mealType
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -328,7 +328,7 @@ private fun HomeMealCard(meal: DietMeal, onClick: () -> Unit, onLongPress: (() -
 /** A meal's ingredients, opened from its card on Home. */
 @Composable
 private fun MealIngredientsSheet(meal: DietMeal, onDismiss: () -> Unit) {
-    val type = MealType.from(meal.type)
+    val type = meal.mealType
     TrackstarBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         containerColor = Color(0xFF15151F)) {
         Column(

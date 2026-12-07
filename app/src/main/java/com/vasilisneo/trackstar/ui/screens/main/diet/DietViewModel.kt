@@ -84,8 +84,12 @@ class DietViewModel(
     fun addMeal(meal: DietMeal) {
         val list = activeMeals
         val idx = list.indexOfFirst { it.id == meal.id }
-        update(currentDay, if (idx >= 0) list.toMutableList().apply { this[idx] = meal } else list + meal)
+        update(currentDay, if (idx >= 0) list.toMutableList().apply { this[idx] = meal }
+            else list.toMutableList().apply { add(insertIndex(meal.mealType, list), meal) })
     }
+
+    /** The day's meals in a new order (Arrange meals). */
+    fun reorderMeals(meals: List<DietMeal>) = update(currentDay, meals)
 
     fun removeMeal(id: String) = update(currentDay, activeMeals.filterNot { it.id == id })
 

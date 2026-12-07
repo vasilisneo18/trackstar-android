@@ -194,7 +194,7 @@ private fun AddSnackButton(onClick: () -> Unit) {
 
 @Composable
 private fun InlineMealCard(meal: DietMeal, onChange: (DietMeal) -> Unit, onRemove: () -> Unit) {
-    val type = MealType.from(meal.type)
+    val type = meal.mealType
     var showFoodForm by remember(meal.id) { mutableStateOf(false) }
     var showTimePicker by remember(meal.id) { mutableStateOf(false) }
 
@@ -256,7 +256,7 @@ private fun InlineMealCard(meal: DietMeal, onChange: (DietMeal) -> Unit, onRemov
 private fun TimeField(meal: DietMeal, showPicker: Boolean, onShowPicker: (Boolean) -> Unit, onChange: (DietMeal) -> Unit) {
     when {
         showPicker -> {
-            val current = meal.time?.let { epochToLocalTime(it) } ?: defaultTimeFor(MealType.from(meal.type))
+            val current = meal.time?.let { epochToLocalTime(it) } ?: defaultTimeFor(meal.mealType)
             var hour by remember(meal.id) { mutableStateOf(current.hour) }
             var minute by remember(meal.id) { mutableStateOf(current.minute) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FieldFill).padding(12.dp)) {
@@ -282,7 +282,7 @@ private fun TimeField(meal: DietMeal, showPicker: Boolean, onShowPicker: (Boolea
         else -> {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FieldFill)
-                    .clickable { onChange(meal.copy(time = defaultTimeEpoch(MealType.from(meal.type)))); onShowPicker(true) }
+                    .clickable { onChange(meal.copy(time = defaultTimeEpoch(meal.mealType))); onShowPicker(true) }
                     .padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Icon(Icons.Filled.Schedule, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(13.dp))
                 Text("Set time", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
@@ -393,6 +393,10 @@ private fun defaultTimeFor(type: MealType): LocalTime = when (type) {
     MealType.LUNCH -> LocalTime.of(13, 0)
     MealType.DINNER -> LocalTime.of(19, 0)
     MealType.SNACK -> LocalTime.of(11, 0)
+    MealType.BRUNCH -> LocalTime.of(11, 0)
+    MealType.PRE_WORKOUT -> LocalTime.of(17, 0)
+    MealType.POST_WORKOUT -> LocalTime.of(18, 30)
+    MealType.SUPPER -> LocalTime.of(22, 0)
 }
 
 private fun defaultTimeEpoch(type: MealType): Double = epochForTime(defaultTimeFor(type).hour, defaultTimeFor(type).minute)
