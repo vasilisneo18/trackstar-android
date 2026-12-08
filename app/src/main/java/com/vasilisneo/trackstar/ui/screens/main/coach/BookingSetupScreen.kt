@@ -183,9 +183,9 @@ internal data class BookingDraft(
 
 // MARK: - Widget
 
-/** Not set up: an invitation to set it up. Set up: the business, the next booked session and
- *  this week's numbers; tapping opens the schedule. Off: a way back on. Long-press: schedule /
- *  settings. */
+/** A tile like Home's Cardio card. Not set up: tap to set it up. Set up: the business, the next
+ *  booked session and today's / this week's numbers; tap opens the schedule. Off: a way back on.
+ *  Long-press: schedule / settings. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SessionBookingWidget(
@@ -202,8 +202,8 @@ fun SessionBookingWidget(
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f))
+        Box(
+            Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClick = {
@@ -215,13 +215,36 @@ fun SessionBookingWidget(
                     },
                     onLongClick = if (profile?.setUp == true) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) else null,
                 )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(10.dp)
         ) {
-            when {
-                profile == null && !loadFailed -> WidgetSkeleton()
-                profile?.setUp != true -> SetUpCard()
-                else -> LiveCard(profile, next, bookedToday, openSpotsThisWeek)
+            // Graphite backdrop with a large faded calendar, like the Cardio card's.
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1A1A1A), Color(0xFF3D3D3D))))) {
+                Icon(Icons.Filled.EventAvailable, null, tint = Color.White.copy(alpha = 0.12f),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp).size(64.dp))
+            }
+            val setUp = profile?.setUp == true
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(10.dp)) {
+                if (setUp && !profile?.logoUrl.isNullOrBlank()) BookingLogo(profile?.logoUrl, 32.dp)
+                else Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RawText(if (setUp) profile?.displayName?.ifEmpty { null } ?: tr("Session booking") else tr("Session booking"),
+                            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        if (setUp && profile?.enabled == false) {
+                            Spacer(Modifier.width(8.dp))
+                            Text("Off", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp))
+                        }
+                    }
+                    tileLines(profile, profile == null && !loadFailed, next, bookedToday, openSpotsThisWeek).forEach {
+                        RawText(it, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))
+                    }
+                }
             }
         }
         TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -231,85 +254,14 @@ fun SessionBookingWidget(
     }
 }
 
-@Composable
-private fun WidgetSkeleton() {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(60.dp)) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
-        Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(140.dp, 14.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
-            Box(Modifier.size(200.dp, 11.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.05f)))
-        }
-    }
-}
-
-@Composable
-private fun SetUpCard() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Session booking", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("Let your clients book sessions and classes with you.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
-        }
-    }
-    Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(TrackstarAccent), contentAlignment = Alignment.Center) {
-        Text("Set up", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-    }
-}
-
-@Composable
-private fun LiveCard(p: BookingProfile, next: SlotResponse?, bookedToday: Int, openSpots: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BookingLogo(p.logoUrl, 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            RawText(p.displayName.ifEmpty { tr("Session booking") }, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val gym = p.gymName.orEmpty()
-            if (gym.isNotEmpty()) RawText(gym, fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else Text("Session booking", fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
-        }
-        Spacer(Modifier.width(8.dp))
-        if (p.enabled == false) {
-            Text("Off", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp))
-        } else {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
-        }
-    }
-    if (p.enabled == false) {
-        Text("Booking is off. Your clients can't see or book your sessions. Tap to turn it back on.",
-            fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("NEXT BOOKED", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.4f))
-        if (next != null) {
-            RawText("${relativeDay(next.date)} · ${next.startTime}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            val who = next.attendees.orEmpty().mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }
-            val parts = listOfNotNull(next.title?.takeIf { it.isNotBlank() } ?: tr("Session"),
-                when (who.size) { 0 -> null; 1 -> com.vasilisneo.trackstar.ui.i18n.trf("with %s", who[0]); else -> com.vasilisneo.trackstar.ui.i18n.trf("%s booked", who.size) })
-            RawText(parts.joinToString(" · "), fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            Text("Nothing booked yet", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Stat("$bookedToday", "booked today", Modifier.weight(1f))
-        Stat("$openSpots", "open spots this week", Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Stat(value: String, label: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        RawText(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text(label, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
-    }
+/** The short lines under the tile's title. */
+private fun tileLines(p: BookingProfile?, loading: Boolean, next: SlotResponse?, bookedToday: Int, openSpots: Int): List<String> {
+    if (p == null || loading) return emptyList()
+    if (p.setUp != true) return listOf(tr("Let your clients book sessions with you"), tr("Tap to set up"))
+    if (p.enabled == false) return listOf(tr("Booking is off"), tr("Tap to turn it back on"))
+    val first = next?.let { "${tr("Next")}: ${relativeDay(it.date)} · ${it.startTime}" } ?: tr("Nothing booked yet")
+    return listOf(first, com.vasilisneo.trackstar.ui.i18n.trf("%s booked today", bookedToday) + " · " +
+        com.vasilisneo.trackstar.ui.i18n.trf("%s open spots", openSpots))
 }
 
 private fun relativeDay(iso: String): String {
