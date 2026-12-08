@@ -88,6 +88,7 @@ class TokenStore(context: Context) {
         // iOS's per-user isolated Realm).
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
         com.vasilisneo.trackstar.data.community.CommunityStore.reset()
+        com.vasilisneo.trackstar.ui.screens.main.coach.BookingProfileStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
         com.vasilisneo.trackstar.data.activity.RouteStore.reset()
         // Detach the RevenueCat customer so the next sign-in starts clean (mirrors iOS logout).
@@ -102,6 +103,7 @@ class TokenStore(context: Context) {
         AuthTokenHolder.userId = null
         com.vasilisneo.trackstar.data.local.LocalStore.wipeAsync()
         com.vasilisneo.trackstar.data.community.CommunityStore.reset()
+        com.vasilisneo.trackstar.ui.screens.main.coach.BookingProfileStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
         com.vasilisneo.trackstar.data.activity.RouteStore.reset()
     }

@@ -88,7 +88,8 @@ fun NotificationsScreen(onBackClick: () -> Unit = {}) {
     var planUpdates by remember { mutableStateOf(true) }
     var comments by remember { mutableStateOf(true) }
     var completions by remember { mutableStateOf(true) }
-    var openSpotAlerts by remember { mutableStateOf(false) }
+    var newSlotAlerts by remember { mutableStateOf(true) }
+    var openSpotAlerts by remember { mutableStateOf(true) }
     var isCoach by remember { mutableStateOf(false) }
     var hasCoach by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
@@ -97,7 +98,8 @@ fun NotificationsScreen(onBackClick: () -> Unit = {}) {
             planUpdates = p.notifyPlanUpdates != false
             comments = p.notifyComments != false
             completions = p.notifySessionCompletions != false
-            openSpotAlerts = p.notifyOnOpenSlot == true
+            newSlotAlerts = p.newSlotAlerts != false
+            openSpotAlerts = p.openSpotAlerts != false
             isCoach = p.role.equals("coach", ignoreCase = true)
             hasCoach = !p.coachId.isNullOrBlank()
             loaded = true
@@ -145,11 +147,19 @@ fun NotificationsScreen(onBackClick: () -> Unit = {}) {
                 SettingsSectionHeader("Session Bookings")
                 SettingsGroup {
                     SettingsToggleRow(
-                        Icons.Filled.NotificationsActive, "Alert me when a spot opens up", openSpotAlerts,
+                        Icons.Filled.EventAvailable, "New sessions", newSlotAlerts,
+                        subtitle = "When your coach adds sessions you can book",
+                    ) { checked ->
+                        newSlotAlerts = checked
+                        scope.launch { profileRepo.updateProfile(UpdateProfileRequest(newSlotAlerts = checked)) }
+                    }
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        Icons.Filled.NotificationsActive, "A spot opens up", openSpotAlerts,
                         subtitle = "When a spot frees up in a full session",
                     ) { checked ->
                         openSpotAlerts = checked
-                        scope.launch { profileRepo.updateProfile(UpdateProfileRequest(notifyOnOpenSlot = checked)) }
+                        scope.launch { profileRepo.updateProfile(UpdateProfileRequest(openSpotAlerts = checked)) }
                     }
                 }
             }
@@ -176,16 +186,6 @@ fun AppSettingsScreen(onBackClick: () -> Unit = {}) {
     var restTimerSound by rememberBooleanPref("restTimerSound", true)
     var useMetric by rememberBooleanPref("useMetricUnits", true)
 
-    // "Session Booking" is a coach setting (server-side): it controls whether the coach's athletes
-    // can book them. Athletes inherit it and have no local toggle, so it's shown only to coaches.
-    val plan by com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.collectAsState()
-    val isCoach = com.vasilisneo.trackstar.data.billing.FeatureGate.canCoach(plan)
-    val scope = rememberCoroutineScope()
-    val profileRepo = remember { ProfileRepository() }
-    var bookingEnabled by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        (profileRepo.getProfile() as? ApiResult.Success)?.let { bookingEnabled = it.data.bookingEnabled != false }
-    }
 
     SettingsScaffold(title = "App Settings", onBack = onBackClick) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -193,13 +193,6 @@ fun AppSettingsScreen(onBackClick: () -> Unit = {}) {
             SettingsGroup {
                 SettingsToggleRow(Icons.Filled.Restaurant, "Show Diet Tab", showDietTab) { showDietTab = it }
                 SettingsRowDivider()
-                if (isCoach) {
-                    SettingsToggleRow(Icons.Filled.EventAvailable, "Session Booking", bookingEnabled) { checked ->
-                        bookingEnabled = checked
-                        scope.launch { profileRepo.updateProfile(UpdateProfileRequest(bookingEnabled = checked)) }
-                    }
-                    SettingsRowDivider()
-                }
                 // Units row: two-line label + toggles Metric/Imperial on tap
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

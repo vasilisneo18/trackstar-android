@@ -252,14 +252,6 @@ fun MainAppScreen(
                     onShowTemplates = onOpenTemplates,
                     onShowAvailability = onOpenAvailability,
                     onSeeAll = onOpenAllAthletes,
-                    onOpenBookingSettings = onOpenBookingSettings,
-                    onSetBookingEnabled = { enabled ->
-                        myBookingEnabled = enabled // instant: hides the promo banner
-                        bookingScope.launch {
-                            profileRepo.updateProfile(com.vasilisneo.trackstar.data.api.UpdateProfileRequest(bookingEnabled = enabled))
-                        }
-                    },
-                    showAvailability = showAvailabilityEntry,
                     onOpenCheckIns = onOpenCheckIns,
                 )
             }

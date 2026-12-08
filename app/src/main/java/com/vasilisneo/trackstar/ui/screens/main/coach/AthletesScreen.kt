@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,12 +114,15 @@ fun AthletesScreen(
     onShowTemplates: () -> Unit = {},
     onShowAvailability: () -> Unit = {},
     onSeeAll: () -> Unit = {},
-    onOpenBookingSettings: () -> Unit = {},
-    onSetBookingEnabled: (Boolean) -> Unit = {},
     onOpenCheckIns: () -> Unit = {},
-    showAvailability: Boolean = false,
     viewModel: AthletesViewModel = viewModel(),
 ) {
+    val bookingProfile by BookingProfileStore.profile.collectAsState(null)
+    val bookingLoadFailed by BookingProfileStore.loadFailed.collectAsState(false)
+    /** Set up and on: clients can book (the "coming up" page and the widget's numbers show). */
+    val showAvailability = bookingProfile?.isLive == true
+    var bookingSetup by remember { mutableStateOf(false) }
+    var bookingSettings by remember { mutableStateOf(false) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val collapse by remember {
         derivedStateOf {
@@ -138,12 +142,6 @@ fun AthletesScreen(
 
     val athletes = viewModel.athletes
     var athleteToRemove by remember { mutableStateOf<ProfileResponse?>(null) }
-    var showBookingInfo by remember { mutableStateOf(false) }
-    val bookingBannerDismissed = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("bookingBannerDismissed", false)
-    // Re-arm the booking promo whenever booking is (re-)enabled, so a later disable shows it again.
-    androidx.compose.runtime.LaunchedEffect(showAvailability) {
-        if (showAvailability) bookingBannerDismissed.value = false
-    }
     // Quick info occupies a fixed slice of the screen height regardless of how little it contains.
     val quickInfoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp
 
@@ -227,23 +225,25 @@ fun AthletesScreen(
                     // Action circles (moved out of the nav bar), kept close to the list below.
                     item {
                         CoachActionRow(
-                            showSchedule = showAvailability,
-                            onSchedule = onShowAvailability,
                             onTemplates = onShowTemplates,
                             onAdd = onAddAthlete,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
 
-                    // Booking promo below the buttons — only when booking is off and not dismissed.
-                    if (!showAvailability && !bookingBannerDismissed.value) {
-                        item {
-                            BookingBanner(
-                                onOpen = { showBookingInfo = true },
-                                onDismiss = { bookingBannerDismissed.value = true },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
+                    // Widgets
+                    item {
+                        SessionBookingWidget(
+                            profile = bookingProfile,
+                            loadFailed = bookingLoadFailed,
+                            next = viewModel.nextUpcomingSession,
+                            bookedToday = viewModel.bookedToday,
+                            openSpotsThisWeek = viewModel.openSpotsThisWeek,
+                            onSetUp = { bookingSetup = true },
+                            onOpenSchedule = onShowAvailability,
+                            onOpenSettings = { bookingSettings = true },
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+                        )
                     }
 
                     if (viewModel.isLoading && athletes.isEmpty()) {
@@ -297,13 +297,15 @@ fun AthletesScreen(
         )
     }
 
-    if (showBookingInfo) {
-        BookingInfoSheet(
-            enabled = showAvailability,
-            onSetEnabled = onSetBookingEnabled,
-            onDismiss = { showBookingInfo = false },
+    if (bookingSetup) {
+        BookingSetupScreen(
+            coachName = viewModel.coachName,
+            onClose = { bookingSetup = false },
+            // On to adding sessions.
+            onFinished = { bookingSetup = false; onShowAvailability() },
         )
     }
+    if (bookingSettings) BookingSettingsScreen(onClose = { bookingSettings = false })
 }
 
 // Full roster, pushed from the MyTeam "Show all" button — every athlete in one scrolling card.
@@ -363,86 +365,6 @@ fun AllAthletesScreen(
             },
             dismissButton = { TextButton(onClick = { athleteToRemove = null }) { Text("Cancel", color = Color.White) } },
         )
-    }
-}
-
-// Explains Session Booking and lets the coach enable it in place (mirrors iOS's BookingInfoSheet).
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun BookingInfoSheet(enabled: Boolean, onSetEnabled: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    com.vasilisneo.trackstar.ui.components.TrackstarBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // Transparent container + our own gradient/grabber so one continuous theme gradient fills the
-        // whole sheet (no solid drag-handle strip reading as a band above the content).
-        containerColor = Color.Transparent,
-        dragHandle = null,
-    ) {
-        androidx.compose.foundation.layout.Column(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).trackstarBackground(), // .large-sized like iOS
-        ) {
-            // Grabber
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f)))
-            }
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 8.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier.size(56.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(26.dp)) }
-                Text("Session Booking", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(
-                    "Let your athletes book sessions and group classes with you — right inside the app.",
-                    fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f), lineHeight = 20.sp,
-                )
-            }
-
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("HOW IT WORKS", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.4f))
-                InfoStep(Icons.Filled.Schedule, "Set your availability",
-                    "Open time slots from your Schedule. Set the capacity: 1 for a one-on-one session, or more for a group class.")
-                InfoStep(Icons.Filled.PersonAddAlt1, "Athletes book a spot",
-                    "Your athletes see your open times and reserve a session or class — a group fills up until it's full.")
-                InfoStep(Icons.Filled.NotificationsActive, "Stay in sync",
-                    "You're notified on every booking, and can edit or cancel any session or class from your Schedule.")
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp),
-            ) {
-                androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-                    Text("Enable Session Booking", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("Turn it on to let athletes book sessions and classes with you.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
-                }
-                Spacer(Modifier.size(12.dp))
-                androidx.compose.material3.Switch(
-                    checked = enabled,
-                    onCheckedChange = onSetEnabled,
-                    colors = androidx.compose.material3.SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = TrackstarAccent,
-                        checkedBorderColor = Color.Transparent,
-                        uncheckedThumbColor = Color.White.copy(alpha = 0.8f),
-                        uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
-                        uncheckedBorderColor = Color.Transparent,
-                    ),
-                )
-            }
-            }
-        }
     }
 }
 
@@ -591,29 +513,6 @@ private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySum
     }
 }
 
-// Booking promo — shown to a coach who has Session Booking off. Tapping opens Settings; the X dismisses.
-@Composable
-private fun BookingBanner(onOpen: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill).clickable(onClick = onOpen)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp)) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Session Booking", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text(
-                    "Let your athletes book sessions and classes with you. Tap to learn more.",
-                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), lineHeight = 17.sp,
-                )
-            }
-            Spacer(Modifier.size(12.dp))
-            Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(34.dp))
-        }
-        Box(
-            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(CircleShape).clickable(onClick = onDismiss).padding(10.dp),
-        ) {
-            Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(11.dp))
-        }
-    }
-}
-
 private fun relativeDay(iso: String): String {
     val d = runCatching { java.time.LocalDate.parse(iso) }.getOrNull() ?: return iso
     val today = java.time.LocalDate.now()
@@ -625,11 +524,10 @@ private fun relativeDay(iso: String): String {
 }
 
 @Composable
-private fun CoachActionRow(showSchedule: Boolean, onSchedule: () -> Unit, onTemplates: () -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+private fun CoachActionRow(onTemplates: () -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CircleAction(Icons.Filled.PersonAddAlt1, "Add", onAdd, Modifier.weight(1f))
         CircleAction(Icons.Filled.ContentCopy, "Templates", onTemplates, Modifier.weight(1f))
-        if (showSchedule) CircleAction(Icons.Filled.CalendarMonth, "Schedule", onSchedule, Modifier.weight(1f))
     }
 }
 

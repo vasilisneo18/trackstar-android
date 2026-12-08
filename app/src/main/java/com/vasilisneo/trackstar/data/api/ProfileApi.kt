@@ -48,6 +48,8 @@ data class ProfileResponse(
     val notifySessionCompletions: Boolean? = null,
     val bronzeGrantsRemaining: Int? = null,   // coach: free Bronze grants left to give athletes
     val communityTermsAccepted: Boolean? = null,   // agreed to the community guidelines
+    val newSlotAlerts: Boolean? = null,    // client: push when my coach adds sessions (on unless off)
+    val openSpotAlerts: Boolean? = null,   // client: push when a full session frees a spot
 )
 
 // Partial profile update — mirrors com.fitnessbook.dto.UpdateProfileRequest. Only non-null fields are
@@ -67,4 +69,6 @@ data class UpdateProfileRequest(
     val notifyPlanUpdates: Boolean? = null,
     val notifyComments: Boolean? = null,
     val notifySessionCompletions: Boolean? = null,
+    val newSlotAlerts: Boolean? = null,
+    val openSpotAlerts: Boolean? = null,
 )

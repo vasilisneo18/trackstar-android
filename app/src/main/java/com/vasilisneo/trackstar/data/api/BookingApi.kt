@@ -12,6 +12,17 @@ import retrofit2.http.Path
 // BookingController for the endpoint shapes.
 interface BookingApi {
 
+    // Coach — booking setup (business, gym, logo, rules, client alerts).
+    @GET("coach/booking-profile")
+    suspend fun bookingProfile(): Response<BookingProfile>
+
+    @PUT("coach/booking-profile")
+    suspend fun saveBookingProfile(@Body body: BookingProfileUpdate): Response<BookingProfile>
+
+    // Athlete — who they book with; offered = false when there's nothing to book.
+    @GET("bookings/coach-profile")
+    suspend fun coachBookingProfile(): Response<BookingProfile>
+
     // Coach — manage availability.
     @POST("coach/slots")
     suspend fun createSlot(@Body body: CreateSlotRequest): Response<SlotResponse>
@@ -71,3 +82,46 @@ data class SlotResponse(
 )
 
 data class Attendee(val athleteId: String?, val name: String?)
+
+/** A coach's session-booking setup. The coach gets all of it; a client gets what Book a session
+ *  shows (offered = false when their coach doesn't take bookings). iOS: CoachBookingProfile. */
+data class BookingProfile(
+    val offered: Boolean? = null,
+    val coachId: String? = null,
+    val coachName: String? = null,
+    val businessName: String? = null,
+    val gymName: String? = null,
+    val address: String? = null,
+    val logoUrl: String? = null,
+    val bookAheadDays: Int? = null,
+    val cancelCutoffHours: Int? = null,
+    // Coach only
+    val setUp: Boolean? = null,
+    val enabled: Boolean? = null,
+    val notifyNewSlots: Boolean? = null,
+    val notifySpotOpen: Boolean? = null,
+    val timeZone: String? = null,
+) {
+    /** Set up and switched on: clients can book. */
+    val isLive: Boolean get() = setUp == true && enabled != false
+
+    /** The name clients know the business by. */
+    val displayName: String get() = listOfNotNull(businessName, coachName).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
+}
+
+/** A change to the booking setup; only the fields set are sent (Gson omits nulls). setUp = true
+ *  finishes the setup and switches booking on; enabled switches it on or off. */
+data class BookingProfileUpdate(
+    val businessName: String? = null,
+    val gymName: String? = null,
+    val address: String? = null,
+    val logoId: String? = null,
+    val removeLogo: Boolean? = null,
+    val bookAheadDays: Int? = null,
+    val cancelCutoffHours: Int? = null,
+    val notifyNewSlots: Boolean? = null,
+    val notifySpotOpen: Boolean? = null,
+    val timeZone: String? = null,
+    val enabled: Boolean? = null,
+    val setUp: Boolean? = null,
+)

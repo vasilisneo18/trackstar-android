@@ -51,6 +51,22 @@ class AthletesViewModel(
     // The coach's next booked session (has attendees) at/after now — the "coming up" quick-info.
     var nextUpcomingSession by mutableStateOf<SlotResponse?>(null)
         private set
+    /** The coach's own slots, for the Session booking widget's numbers. */
+    var coachSlots by mutableStateOf<List<SlotResponse>>(emptyList())
+        private set
+
+    /** Booked places on today's sessions. */
+    val bookedToday: Int get() {
+        val today = LocalDate.now().toString()
+        return coachSlots.filter { it.date == today }.sumOf { (it.capacity - it.remaining).coerceAtLeast(0) }
+    }
+
+    /** Free places on sessions in the next seven days. */
+    val openSpotsThisWeek: Int get() {
+        val today = LocalDate.now().toString()
+        val end = LocalDate.now().plusDays(7).toString()
+        return coachSlots.filter { it.date >= today && it.date < end }.sumOf { it.remaining }
+    }
 
     // This week's team totals — completed and planned across the roster.
     val finishedSessionsCount: Int
@@ -65,6 +81,10 @@ class AthletesViewModel(
         listOfNotNull(tokenStore.firstName?.ifBlank { null }, tokenStore.lastName?.ifBlank { null })
             .joinToString(" ").ifBlank { null }
     )
+
+    /** For the booking setup's business name. */
+    val coachName: String = listOfNotNull(tokenStore.firstName?.ifBlank { null }, tokenStore.lastName?.ifBlank { null })
+        .joinToString(" ")
 
     init { fetch() }
 
@@ -95,10 +115,12 @@ class AthletesViewModel(
         viewModelScope.launch {
             // Cached slots first, then network — same instant-paint reasoning as the roster.
             if (nextUpcomingSession == null) {
-                bookingRepo.cachedMySlots()?.let { nextUpcomingSession = pickUpcoming(it) }
+                bookingRepo.cachedMySlots()?.let { nextUpcomingSession = pickUpcoming(it); coachSlots = it }
             }
             val slots = (bookingRepo.mySlots() as? ApiResult.Success)?.data.orEmpty()
             nextUpcomingSession = pickUpcoming(slots)
+            coachSlots = slots
+            BookingProfileStore.load()
         }
     }
 

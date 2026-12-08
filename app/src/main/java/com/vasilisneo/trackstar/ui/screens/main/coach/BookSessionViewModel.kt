@@ -26,6 +26,9 @@ class BookSessionViewModel(
 
     var available by mutableStateOf<List<SlotResponse>>(emptyList())
         private set
+    /** Who the client is booking with (business, gym, logo) and their cancellation rule. */
+    var coach by mutableStateOf<com.vasilisneo.trackstar.data.api.BookingProfile?>(null)
+        private set
     var isLoading by mutableStateOf(false)
         private set
     var busySlotId by mutableStateOf<String?>(null) // slot currently being booked/cancelled
@@ -91,6 +94,7 @@ class BookSessionViewModel(
                 is ApiResult.Error -> errorMessage = r.message
             }
             isLoading = false
+            (repo.coachBookingProfile() as? ApiResult.Success)?.data?.let { if (it.offered == true) coach = it }
         }
     }
 

@@ -15,6 +15,16 @@ import com.vasilisneo.trackstar.data.local.cachedRead
 open class BookingRepository {
     private val api = NetworkClient.bookingApi
 
+    // Coach — booking setup
+    open suspend fun bookingProfile(): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
+        apiCall { api.bookingProfile() }
+
+    open suspend fun saveBookingProfile(update: com.vasilisneo.trackstar.data.api.BookingProfileUpdate): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
+        apiCall { api.saveBookingProfile(update.copy(timeZone = java.util.TimeZone.getDefault().id)) }
+
+    open suspend fun coachBookingProfile(): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
+        apiCall { api.coachBookingProfile() }
+
     // Coach
     open suspend fun createSlot(request: CreateSlotRequest): ApiResult<SlotResponse> =
         apiCall { api.createSlot(request) }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -97,6 +98,8 @@ fun CoachAvailabilityScreen(
     var deletingSeries by remember { mutableStateOf<SlotResponse?>(null) }
     var calendarMode by remember { mutableStateOf(false) }
     var showDaySheet by remember { mutableStateOf(false) } // "show all" for the selected day in calendar mode
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) BookingSettingsScreen(onClose = { showSettings = false })
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel.errorMessage) {
@@ -116,6 +119,8 @@ fun CoachAvailabilityScreen(
             ) {
                 GlassCircleIconButton(onClick = onBack, icon = Icons.Filled.Close, contentDescription = "Close")
                 Spacer(Modifier.weight(1f))
+                GlassCircleIconButton(onClick = { showSettings = true }, icon = Icons.Filled.Settings, contentDescription = "Booking settings")
+                Spacer(Modifier.width(10.dp))
                 GlassCircleIconButton(
                     onClick = { calendarMode = !calendarMode },
                     icon = if (calendarMode) Icons.Filled.ViewWeek else Icons.Filled.CalendarMonth,
