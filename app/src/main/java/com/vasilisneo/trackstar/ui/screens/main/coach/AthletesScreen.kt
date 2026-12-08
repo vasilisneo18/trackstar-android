@@ -231,20 +231,6 @@ fun AthletesScreen(
                         )
                     }
 
-                    // Widgets
-                    item {
-                        SessionBookingWidget(
-                            profile = bookingProfile,
-                            loadFailed = bookingLoadFailed,
-                            next = viewModel.nextUpcomingSession,
-                            bookedToday = viewModel.bookedToday,
-                            openSpotsThisWeek = viewModel.openSpotsThisWeek,
-                            onSetUp = { bookingSetup = true },
-                            onOpenSchedule = onShowAvailability,
-                            onOpenSettings = { bookingSettings = true },
-                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
-                        )
-                    }
 
                     if (viewModel.isLoading && athletes.isEmpty()) {
                         item {
@@ -275,6 +261,21 @@ fun AthletesScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
+                    }
+
+                    // Widgets, below the team.
+                    item {
+                        SessionBookingWidget(
+                            profile = bookingProfile,
+                            loadFailed = bookingLoadFailed,
+                            next = viewModel.nextUpcomingSession,
+                            bookedToday = viewModel.bookedToday,
+                            openSpotsThisWeek = viewModel.openSpotsThisWeek,
+                            onSetUp = { bookingSetup = true },
+                            onOpenSchedule = onShowAvailability,
+                            onOpenSettings = { bookingSettings = true },
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                        )
                     }
                 }
             }
