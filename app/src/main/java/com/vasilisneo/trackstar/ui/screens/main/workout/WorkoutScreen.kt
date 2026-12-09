@@ -1333,10 +1333,17 @@ internal fun BookedTodayStrip(
         }
     }
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (slots.size > 1) 8.dp else 14.dp)) {
-        val start = slots.indexOfFirst { !isToday || hhmm(it.endTime) > nowMinutes }.let { if (it < 0) slots.lastIndex else it }
+        // Where it rests: the next session to start, so Next up shows without swiping (one already on
+        // is a swipe back); once none are left to start, the one on now; then the last. iOS: startPage.
+        val start = when {
+            !isToday -> 0
+            else -> slots.indexOfFirst { hhmm(it.startTime) > nowMinutes }.takeIf { it >= 0 }
+                ?: slots.indexOfFirst { hhmm(it.endTime) > nowMinutes }.takeIf { it >= 0 }
+                ?: slots.lastIndex
+        }
         val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { slots.size }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        // Swiped away: back to the next one that isn't over after a few seconds untouched.
+        // Swiped away: back to where it rests after a few seconds untouched.
         LaunchedEffect(pager.currentPage, pager.isScrollInProgress, start) {
             if (slots.size > 1 && pager.currentPage != start && !pager.isScrollInProgress) {
                 kotlinx.coroutines.delay(8_000)
