@@ -167,16 +167,6 @@ class WorkoutViewModel(
             return bookings.filter { it.date == key && it.bookedByMe }.sortedBy { it.startTime }
         }
 
-    /** The athlete's booked sessions that haven't finished yet, soonest first. */
-    val upcomingBookings: List<com.vasilisneo.trackstar.data.api.SlotResponse>
-        get() {
-            val todayKey = LocalDate.now().toString()
-            val nowTime = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-            return bookings
-                .filter { it.bookedByMe && (it.date > todayKey || (it.date == todayKey && it.endTime > nowTime)) }
-                .sortedBy { it.date + it.startTime }
-        }
-
     /** The soonest slots the athlete can still book (upcoming, not full, not already theirs) — up to 3. */
     val nextAvailableSlots: List<com.vasilisneo.trackstar.data.api.SlotResponse>
         get() {
