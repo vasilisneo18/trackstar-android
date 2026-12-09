@@ -417,8 +417,8 @@ fun WorkoutScreen(
                 onLongPress = openMenu,
             )
             HomeWidget.Book ->
-                if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking)
-                else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking)
+                if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking, booked = viewModel.upcomingBookings)
+                else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking, booked = viewModel.upcomingBookings)
             HomeWidget.Diet -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = onOpenDiet, date = selectedDate,
                 half = half, onLongPress = openMenu)
             HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
@@ -521,7 +521,9 @@ fun WorkoutScreen(
             }
             // Booked coaching sessions for the selected day (above the widgets, like iOS).
             val booked = viewModel.bookingsForCurrentDay
-            if (booked.isNotEmpty()) {
+            // Today's are on the Book card when it has the coach's cover, so no card of their own.
+            val bookCardShowsBookings = !viewModel.coachBooking?.logoUrl.isNullOrBlank() && isShown(HomeWidget.Book) && selectedDate == today
+            if (booked.isNotEmpty() && !bookCardShowsBookings) {
                 item {
                     Text(
                         (if (selectedDate == today) "Today's booked session" else "Booked session") + if (booked.size == 1) "" else "s",
@@ -1206,10 +1208,11 @@ private fun BookSessionDashboardCard(
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     loading: Boolean = false,
     coach: com.vasilisneo.trackstar.data.api.BookingProfile? = null,
+    booked: List<com.vasilisneo.trackstar.data.api.SlotResponse> = emptyList(),
 ) {
     // The coach added a cover photo: their card, with the photo behind it.
     coach?.logoUrl?.takeIf { it.isNotBlank() }?.let { cover ->
-        BookCoverCard(cover, coach.displayName, slots, loading)
+        BookCoverCard(cover, coach.displayName, slots, loading, booked)
         return
     }
     // No open slots → a plain full-width prompt (a lone half tile looks empty).
@@ -1251,9 +1254,12 @@ private fun BookHalfTile(
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     loading: Boolean,
     coach: com.vasilisneo.trackstar.data.api.BookingProfile? = null,
+    booked: List<com.vasilisneo.trackstar.data.api.SlotResponse> = emptyList(),
 ) {
-    val subtitle = slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach.")
     val cover = coach?.logoUrl?.takeIf { it.isNotBlank() }
+    // With the cover, the card also carries the athlete's next booked session.
+    val subtitle = booked.firstOrNull()?.takeIf { cover != null }?.let { "${tr("Booked")}: ${relativeDayTime(it)}" }
+        ?: slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach.")
     Box(Modifier.fillMaxWidth().height(164.dp).loadingShimmer(loading)) {
         if (cover == null) {
             HalfTile(Icons.Filled.EventAvailable, "Book session", subtitle)
@@ -1283,6 +1289,7 @@ private fun BookCoverCard(
     name: String,
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     loading: Boolean,
+    booked: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
 ) {
     Box(Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(CardFill).loadingShimmer(loading).padding(10.dp)) {
         com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
@@ -1296,10 +1303,21 @@ private fun BookCoverCard(
                     color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
-            if (slots.isEmpty()) {
+            booked.firstOrNull()?.let { next ->
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = TrackstarAccent, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(4.dp))
+                    androidx.compose.material3.Text("${tr("Booked")}: ${relativeDayTime(next)}" +
+                        (if (booked.size > 1) " · " + trf("+%s more", booked.size - 1) else ""),
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TrackstarAccent, maxLines = 1)
+                }
+            }
+            if (slots.isEmpty() && booked.isEmpty()) {
                 Text("Reserve a slot with your coach.", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f))
             }
-            slots.take(2).forEach { slot ->
+            slots.take(if (booked.isEmpty()) 2 else 1).forEach { slot ->
                 androidx.compose.material3.Text(slotDayTime(slot) + " · " +
                     (if (slot.remaining == 1) tr("1 spot left") else trf("%s spots left", slot.remaining)),
                     fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f))
@@ -1440,6 +1458,16 @@ private fun Modifier.androidx_combinedClickable(onClick: () -> Unit, onLongClick
     }
 
 // "Sat 24 · 18:00" — compact line for the Book card's slot column (matches iOS).
+// "Today · 18:00", "Tomorrow · 18:00" or "Sat 24 · 18:00" for a booked session.
+private fun relativeDayTime(slot: com.vasilisneo.trackstar.data.api.SlotResponse): String {
+    val d = runCatching { LocalDate.parse(slot.date) }.getOrNull() ?: return slotDayTime(slot)
+    return when (d) {
+        LocalDate.now() -> "${tr("Today")} · ${slot.startTime}"
+        LocalDate.now().plusDays(1) -> "${tr("Tomorrow")} · ${slot.startTime}"
+        else -> slotDayTime(slot)
+    }
+}
+
 private fun slotDayTime(slot: com.vasilisneo.trackstar.data.api.SlotResponse): String {
     val day = runCatching {
         LocalDate.parse(slot.date).format(java.time.format.DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH))
