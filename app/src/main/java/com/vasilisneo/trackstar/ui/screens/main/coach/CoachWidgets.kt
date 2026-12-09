@@ -123,24 +123,30 @@ private fun AttentionRow(item: AthleteAttention, onClick: () -> Unit) {
 }
 
 private val DayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+private val BarHeight = 56.dp
 
-/** The roster's week: a ring of sessions done out of planned, and a bar per day (track = planned,
- *  fill = done), today highlighted. */
+/** The roster's week: sessions done out of planned across every client, as a ring, and a bar per
+ *  day — done in the accent, missed (a past day) in orange, still to come in grey — with a key. */
 @Composable
 internal fun TeamWeekWidget(planned: List<Int>, done: List<Int>, today: Int, modifier: Modifier = Modifier) {
     val totalPlanned = planned.sum()
     val totalDone = done.sum()
     val progress = if (totalPlanned == 0) 0f else (totalDone.toFloat() / totalPlanned).coerceAtMost(1f)
     val shown by animateFloatAsState(progress, tween(600), label = "teamRing")
+    val missed = (0 until today).sumOf { (planned[it] - done[it]).coerceAtLeast(0) }
+    val toCome = (today until 7).sumOf { (planned[it] - done[it]).coerceAtLeast(0) }
     val accent = TrackstarAccent
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill).padding(14.dp),
     ) {
-        CoachWidgetHeader("Team this week", Icons.Filled.Groups, trailing = null)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(82.dp)) {
-                Canvas(Modifier.size(82.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CoachWidgetHeader("Team this week", Icons.Filled.Groups, trailing = null)
+            Text("Sessions your clients have done, out of those planned", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(78.dp)) {
+                Canvas(Modifier.size(78.dp)) {
                     val w = 8.dp.toPx()
                     val inset = w / 2
                     val arc = Size(size.width - w, size.height - w)
@@ -148,38 +154,74 @@ internal fun TeamWeekWidget(planned: List<Int>, done: List<Int>, today: Int, mod
                     drawArc(accent, -90f, 360f * shown, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$totalDone/$totalPlanned", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-                    Text("${(progress * 100).roundToInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+                    Text("${(progress * 100).roundToInt()}%", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("done", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
                 }
             }
             val scale = maxOf(1, planned.maxOrNull() ?: 0, done.maxOrNull() ?: 0).toFloat()
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f)) {
                 for (d in 0 until 7) {
+                    val left = (planned[d] - done[d]).coerceAtLeast(0)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Box(contentAlignment = Alignment.BottomCenter, modifier = Modifier.width(10.dp).height(64.dp)) {
-                            val track = if (planned[d] == 0) 4.dp else 64.dp * (planned[d] / scale)
-                            Box(Modifier.width(10.dp).height(track).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f)))
-                            if (done[d] > 0) {
+                        // How many, over the bar: 1/2 (done/planned), or an unplanned session's count.
+                        Text(
+                            if (planned[d] > 0) "${done[d]}/${planned[d]}" else if (done[d] > 0) "${done[d]}" else " ",
+                            fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.55f), maxLines = 1,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
+                            modifier = Modifier.width(12.dp).height(BarHeight),
+                        ) {
+                            if (left > 0) {
                                 Box(
-                                    Modifier.width(10.dp).height(64.dp * (done[d] / scale)).clip(RoundedCornerShape(5.dp))
-                                        .background(if (d == today) accent else accent.copy(alpha = 0.7f))
+                                    Modifier.fillMaxWidth().height(BarHeight * (left / scale) - 2.dp).clip(RoundedCornerShape(3.dp))
+                                        .background(if (d < today) Warning.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.18f))
                                 )
                             }
+                            if (done[d] > 0) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(BarHeight * (done[d] / scale) - (if (left > 0) 0.dp else 2.dp))
+                                        .clip(RoundedCornerShape(3.dp)).background(accent)
+                                )
+                            }
+                            if (planned[d] == 0 && done[d] == 0) {
+                                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.08f)))
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             DayLetters[d], fontSize = 11.sp,
                             fontWeight = if (d == today) FontWeight.Bold else FontWeight.Medium,
                             color = if (d == today) Color.White else Color.White.copy(alpha = 0.4f),
+                            modifier = if (d == today) Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp) else Modifier.padding(vertical = 1.dp),
                         )
                     }
                 }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LegendKey(accent, "Done")
+            LegendKey(Warning, "Missed")
+            LegendKey(Color.White.copy(alpha = 0.25f), "To come")
+        }
         Text(
-            if (totalPlanned == 0) tr("No sessions planned this week") else trf("%1\$d of %2\$d sessions done", totalDone, totalPlanned),
-            fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f),
+            if (totalPlanned == 0) tr("No sessions planned this week") else buildList {
+                add(trf("%1\$d of %2\$d done", totalDone, totalPlanned))
+                if (missed > 0) add(trf("%d missed", missed))
+                if (toCome > 0) add(trf("%d to come", toCome))
+            }.joinToString(" · "),
+            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f),
         )
+    }
+}
+
+@Composable
+private fun LegendKey(color: Color, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.55f))
     }
 }
 
