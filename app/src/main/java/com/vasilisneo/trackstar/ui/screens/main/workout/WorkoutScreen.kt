@@ -517,7 +517,8 @@ fun WorkoutScreen(
                         .loadingShimmer(!viewModel.bookingsLoaded)
                         .clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
                         BookedTodayStrip(coachDay, isToday = selectedDate == today,
-                            dayLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault()))) { slot ->
+                            dayLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())),
+                            badge = "Coaching" to Icons.Filled.FitnessCenter) { slot ->
                             val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
                             "${slot.startTime}–${slot.endTime} · " +
                                 (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
@@ -1283,6 +1284,8 @@ internal fun BookedTodayStrip(
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     isToday: Boolean,
     dayLabel: String,
+    // What the card is, top right (e.g. "Coaching" on the coach's Home), when nothing around says it.
+    badge: Pair<String, androidx.compose.ui.graphics.vector.ImageVector>? = null,
     detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String =
         { "${it.startTime}–${it.endTime}${it.coachName?.let { n -> " · $n" } ?: ""}" },
 ) {
@@ -1300,7 +1303,8 @@ internal fun BookedTodayStrip(
         // The next session to start today (none on other days, or once they've all started).
         val nextUp = if (isToday) slots.indexOfFirst { hhmm(it.startTime) > nowMinutes } else -1
         val shown = if (slots.size == 1) 0 else pager.currentPage
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Fixed height, so the Next up pill coming and going doesn't nudge the rows.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(20.dp)) {
             androidx.compose.material3.Text((if (isToday) tr("Today") else dayLabel).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 color = Color.White.copy(alpha = 0.4f), letterSpacing = 1.sp)
             if (nextUp >= 0 && nextUp == shown) {
@@ -1308,6 +1312,13 @@ internal fun BookedTodayStrip(
                 androidx.compose.material3.Text(tr("Next up").uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     color = TrackstarAccent, letterSpacing = 0.8.sp,
                     modifier = Modifier.clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            badge?.let { (title, icon) ->
+                Icon(icon, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(4.dp))
+                androidx.compose.material3.Text(tr(title).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.45f), letterSpacing = 0.8.sp)
             }
         }
         Spacer(Modifier.height(8.dp))
