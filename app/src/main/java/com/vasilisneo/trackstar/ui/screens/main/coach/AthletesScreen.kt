@@ -100,7 +100,7 @@ import com.vasilisneo.trackstar.ui.theme.trackstarBackground
 
 private val HeaderTint = Color(0xFF3B3B46)
 private val CardFill = Color.White.copy(alpha = 0.10f)
-private val AvatarPalette = listOf(
+internal val AvatarPalette = listOf(
     Color(0xFF0A84FF), Color(0xFFAF52DE), Color(0xFF34C759), Color(0xFFFF9F0A),
     Color(0xFFFF375F), Color(0xFF30B0C7), Color(0xFF5E5CE6), Color(0xFF64D2FF),
 )
@@ -277,6 +277,25 @@ fun AthletesScreen(
                             onOpenSettings = { bookingSettings = true },
                             modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
                         )
+                    }
+                    // Once the week's numbers are in.
+                    if (athletes.isNotEmpty() && viewModel.weeklySummaries.isNotEmpty()) {
+                        item {
+                            NeedsAttentionWidget(
+                                items = viewModel.needsAttention,
+                                onAthleteClick = onAthleteClick,
+                                onShowAll = onSeeAll,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                        item {
+                            TeamWeekWidget(
+                                planned = viewModel.teamPlannedByDay,
+                                done = viewModel.teamCompletedByDay,
+                                today = viewModel.todayIndex,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     }
                 }
             }

@@ -1,0 +1,203 @@
+package com.vasilisneo.trackstar.ui.screens.main.coach
+
+// The coach tab's widgets below the team: Needs attention (clients falling behind this week) and
+// Team this week (the roster's done vs planned, as a ring and a bar per day).
+// iOS: CoachWidgets.swift.
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vasilisneo.trackstar.data.api.ProfileResponse
+import com.vasilisneo.trackstar.ui.i18n.Text
+import com.vasilisneo.trackstar.ui.i18n.tr
+import com.vasilisneo.trackstar.ui.i18n.trf
+import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
+import kotlin.math.roundToInt
+
+private val WidgetFill = Color.White.copy(alpha = 0.06f)
+private val Warning = Color(0xFFFF9F0A)
+
+/** Up to three clients behind this week, the most missed first; tap one to open them. */
+@Composable
+internal fun NeedsAttentionWidget(
+    items: List<AthleteAttention>,
+    onAthleteClick: (ProfileResponse) -> Unit,
+    onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill)) {
+        CoachWidgetHeader(
+            "Needs attention", Icons.Filled.ErrorOutline,
+            trailing = if (items.isEmpty()) null else "${items.size}",
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
+        )
+        if (items.isEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
+            ) {
+                Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF34C759), modifier = Modifier.size(22.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Everyone's on track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("No missed sessions this week.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                }
+            }
+        } else {
+            items.take(3).forEach { item -> AttentionRow(item) { onAthleteClick(item.athlete) } }
+            if (items.size > 3) {
+                Text(
+                    trf("%d more", items.size - 3),
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onShowAll).padding(vertical = 12.dp),
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttentionRow(item: AthleteAttention, onClick: () -> Unit) {
+    val name = item.athlete.fullName
+    val color = AvatarPalette[(name.sumOf { it.code }).mod(AvatarPalette.size)]
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.25f))) {
+            Text(item.athlete.athleteInitials, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when (item.missed) {
+                    0 -> tr("No sessions planned this week")
+                    1 -> tr("Missed 1 session")
+                    else -> trf("Missed %d sessions", item.missed)
+                },
+                fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                color = if (item.missed > 0) Warning else Color.White.copy(alpha = 0.5f),
+            )
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+    }
+}
+
+private val DayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+
+/** The roster's week: a ring of sessions done out of planned, and a bar per day (track = planned,
+ *  fill = done), today highlighted. */
+@Composable
+internal fun TeamWeekWidget(planned: List<Int>, done: List<Int>, today: Int, modifier: Modifier = Modifier) {
+    val totalPlanned = planned.sum()
+    val totalDone = done.sum()
+    val progress = if (totalPlanned == 0) 0f else (totalDone.toFloat() / totalPlanned).coerceAtMost(1f)
+    val shown by animateFloatAsState(progress, tween(600), label = "teamRing")
+    val accent = TrackstarAccent
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill).padding(14.dp),
+    ) {
+        CoachWidgetHeader("Team this week", Icons.Filled.Groups, trailing = null)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(82.dp)) {
+                Canvas(Modifier.size(82.dp)) {
+                    val w = 8.dp.toPx()
+                    val inset = w / 2
+                    val arc = Size(size.width - w, size.height - w)
+                    drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
+                    drawArc(accent, -90f, 360f * shown, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$totalDone/$totalPlanned", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                    Text("${(progress * 100).roundToInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+                }
+            }
+            val scale = maxOf(1, planned.maxOrNull() ?: 0, done.maxOrNull() ?: 0).toFloat()
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f)) {
+                for (d in 0 until 7) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Box(contentAlignment = Alignment.BottomCenter, modifier = Modifier.width(10.dp).height(64.dp)) {
+                            val track = if (planned[d] == 0) 4.dp else 64.dp * (planned[d] / scale)
+                            Box(Modifier.width(10.dp).height(track).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f)))
+                            if (done[d] > 0) {
+                                Box(
+                                    Modifier.width(10.dp).height(64.dp * (done[d] / scale)).clip(RoundedCornerShape(5.dp))
+                                        .background(if (d == today) accent else accent.copy(alpha = 0.7f))
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            DayLetters[d], fontSize = 11.sp,
+                            fontWeight = if (d == today) FontWeight.Bold else FontWeight.Medium,
+                            color = if (d == today) Color.White else Color.White.copy(alpha = 0.4f),
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            if (totalPlanned == 0) tr("No sessions planned this week") else trf("%1\$d of %2\$d sessions done", totalDone, totalPlanned),
+            fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f),
+        )
+    }
+}
+
+/** The small uppercase title row the coach widgets share. */
+@Composable
+private fun CoachWidgetHeader(title: String, icon: ImageVector, trailing: String?, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().height(20.dp)) {
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            tr(title).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            color = Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(
+                trailing, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Warning,
+                modifier = Modifier.clip(CircleShape).background(Warning.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 1.dp),
+            )
+        }
+    }
+}

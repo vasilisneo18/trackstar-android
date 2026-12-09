@@ -24,7 +24,21 @@ import java.time.temporal.TemporalAdjusters
 
 // This week's plan-vs-done snapshot for one athlete, shown as pills on the roster card.
 // hasSessionToday: does this athlete have a session planned for today's weekday?
-data class AthleteWeeklySummary(val plannedCount: Int, val completedCount: Int, val hasSessionToday: Boolean = false)
+data class AthleteWeeklySummary(
+    val plannedCount: Int,
+    val completedCount: Int,
+    val hasSessionToday: Boolean = false,
+    /** Per day of the week, Monday first (the Team this week bars). */
+    val plannedByDay: List<Int> = List(7) { 0 },
+    val completedByDay: List<Int> = List(7) { 0 },
+) {
+    /** Sessions planned before today that weren't done (one done on another day makes up for one). */
+    fun missed(beforeDay: Int): Int =
+        (plannedByDay.take(beforeDay).sum() - completedByDay.take(beforeDay).sum()).coerceAtLeast(0)
+}
+
+/** A client the coach should look at, for the Needs attention widget. missed == 0: no plan this week. */
+data class AthleteAttention(val athlete: ProfileResponse, val missed: Int)
 
 // Ports iOS's AthletesViewModel: loads the coach's roster and, per athlete, counts this week's
 // planned sessions and completed sessions (API-first — no local cache yet).
@@ -79,6 +93,26 @@ class AthletesViewModel(
         get() = weeklySummaries.values.sumOf { it.completedCount }
     val plannedSessionsCount: Int
         get() = weeklySummaries.values.sumOf { it.plannedCount }
+    /** Today's place in the week, Monday = 0. */
+    val todayIndex: Int get() = LocalDate.now().dayOfWeek.value - 1
+    /** The roster's planned and done sessions per day, Monday first. */
+    val teamPlannedByDay: List<Int> get() = (0 until 7).map { d -> weeklySummaries.values.sumOf { it.plannedByDay[d] } }
+    val teamCompletedByDay: List<Int> get() = (0 until 7).map { d -> weeklySummaries.values.sumOf { it.completedByDay[d] } }
+
+    /** Clients falling behind this week, the most missed sessions first, then those with no plan. */
+    val needsAttention: List<AthleteAttention> get() {
+        val today = todayIndex
+        return athletes.mapNotNull { a ->
+            val s = a.id?.let { weeklySummaries[it] } ?: return@mapNotNull null
+            val missed = s.missed(today)
+            when {
+                missed > 0 -> AthleteAttention(a, missed)
+                s.plannedCount == 0 -> AthleteAttention(a, 0)
+                else -> null
+            }
+        }.sortedWith(compareByDescending<AthleteAttention> { it.missed > 0 }.thenByDescending { it.missed })
+    }
+
     // How many athletes have at least one session planned for today.
     val athletesWithSessionTodayCount: Int
         get() = weeklySummaries.values.count { it.hasSessionToday }
@@ -171,7 +205,15 @@ class AthletesViewModel(
 }
 
 private fun List<com.vasilisneo.trackstar.data.api.AthleteSummaryResponse>.toSummaryMap(): Map<String, AthleteWeeklySummary> =
-    mapNotNull { s -> s.athleteId?.let { it to AthleteWeeklySummary(s.plannedCount, s.completedCount, s.hasSessionToday) } }.toMap()
+    mapNotNull { s ->
+        s.athleteId?.let {
+            it to AthleteWeeklySummary(
+                s.plannedCount, s.completedCount, s.hasSessionToday,
+                plannedByDay = s.plannedByDay?.takeIf { d -> d.size == 7 } ?: List(7) { 0 },
+                completedByDay = s.completedByDay?.takeIf { d -> d.size == 7 } ?: List(7) { 0 },
+            )
+        }
+    }.toMap()
 
 // iOS UserProfile.fullName / initials, computed from the profile DTO.
 val ProfileResponse.fullName: String

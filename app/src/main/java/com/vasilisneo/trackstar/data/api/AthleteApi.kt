@@ -123,6 +123,9 @@ data class AthleteSummaryResponse(
     val plannedCount: Int = 0,
     val completedCount: Int = 0,
     val hasSessionToday: Boolean = false,
+    // Per day of the week, Monday first. Null from servers before these were added.
+    val plannedByDay: List<Int>? = null,
+    val completedByDay: List<Int>? = null,
 )
 
 // One athlete a coach granted Bronze to (GET /coach/bronze-grants).
