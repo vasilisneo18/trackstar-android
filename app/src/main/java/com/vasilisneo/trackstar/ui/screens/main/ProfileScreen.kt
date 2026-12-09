@@ -231,6 +231,8 @@ private fun PersonalSection(profile: ProfileData, onUpgrade: () -> Unit) {
         } else {
             MembershipCard(plan = plan, onClick = onUpgrade)
         }
+        // A little more room between the plan card and the stat cards.
+        androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard(icon = Icons.Filled.Person, title = "Gender", value = profile.gender, unit = "", modifier = Modifier.weight(1f))
@@ -277,7 +279,9 @@ private fun LevelUpCard(onClick: () -> Unit) {
 // Subscriber's tier card (iOS's paid plan-card state): tinted icon + tier name + Manage/Upgrade.
 @Composable
 private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, onClick: () -> Unit) {
-    val accent = com.vasilisneo.trackstar.ui.components.tierAccentColor(plan)
+    // Gold reads a touch lighter here than the full plan gold.
+    val accent = if (plan == com.vasilisneo.trackstar.data.billing.AppPlan.GOLD) Color(0xFFFFD980)
+        else com.vasilisneo.trackstar.ui.components.tierAccentColor(plan)
     val name = plan.name.lowercase().replaceFirstChar { it.uppercase() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
