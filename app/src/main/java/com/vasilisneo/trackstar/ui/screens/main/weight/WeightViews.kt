@@ -170,10 +170,12 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
     // In Add widget, with no weigh-ins: what the card is for and the card in use. On Home an empty
     // card just asks for a first weigh-in.
     val intro = preview && !sample && pastDay == null && state.entries.isEmpty()
-    val pastEntry = pastDay?.let { d -> state.entries.firstOrNull { it.date == d.toString() } }
     val entries = if (sample) WeightExample.entries else state.entries
     val change = if (sample) WeightExample.CHANGE_KG else state.change(30)
     val target = if (sample) WeightExample.TARGET_KG else state.targetWeightKg
+    // The weigh-ins up to the past day shown, and the one on it.
+    val pastEntries = pastDay?.let { d -> entries.filter { it.date <= d.toString() } }.orEmpty()
+    val pastEntry = pastEntries.lastOrNull()?.takeIf { it.date == pastDay.toString() }
     Box(
         modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(CardFill)
             .combinedClickable(onClick = if (intro) onLog else onOpen, onLongClick = onLongPress)
@@ -198,6 +200,20 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                                 modifier = Modifier.padding(bottom = 5.dp))
                         }
                         RawText(shortDay(pastEntry.date), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+                    } else if (pastEntries.isNotEmpty()) {
+                        // Nothing that day: the weigh-in before it, dimmed.
+                        val before = pastEntries.last()
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            RawText(WeightFormat.string(before.weightKg), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.45f))
+                            Spacer(Modifier.width(4.dp))
+                            RawText(WeightFormat.unit, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.3f),
+                                modifier = Modifier.padding(bottom = 5.dp))
+                        }
+                        RawText(com.vasilisneo.trackstar.ui.i18n.trf("Last logged %s", shortDay(before.date)),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+                        Spacer(Modifier.weight(1f))
+                        RawText(com.vasilisneo.trackstar.ui.i18n.trf("No weight logged on %s.", shortDay(pastDay.toString())),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
                     } else {
                         RawText(com.vasilisneo.trackstar.ui.i18n.trf("No weight logged on %s.", shortDay(pastDay.toString())),
                             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
@@ -230,9 +246,9 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                         WeightCard(onOpen = {}, onLog = {}, sample = true)
                     }
                 }
-            } else if (pastEntry != null) {
+            } else if (pastDay != null) {
                 // Up to the day shown.
-                val upTo = entries.filter { it.date <= pastEntry.date }.takeLast(30)
+                val upTo = pastEntries.takeLast(30)
                 if (upTo.size >= 2 && !half) WeightSparkline(upTo, Modifier.width(120.dp).fillMaxHeight().padding(top = 44.dp, bottom = 8.dp))
             } else if (pastDay == null && entries.size >= 2 && !half) {
                 WeightSparkline(entries.takeLast(30), Modifier.width(120.dp).fillMaxHeight().padding(top = 44.dp, bottom = 8.dp))
