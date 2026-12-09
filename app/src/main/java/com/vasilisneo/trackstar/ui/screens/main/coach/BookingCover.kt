@@ -144,7 +144,7 @@ internal fun BookingCoverFramer(source: Uri, title: String, onDismiss: () -> Uni
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Text("Cover photo", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("Drag and pinch to fit it in the card. This is how your clients see it on their Home.",
+                Text("Drag and pinch to fit it in the card. This is how your athletes see it on their Home.",
                     fontSize = 15.sp, color = Color.White.copy(alpha = 0.55f))
             }
 

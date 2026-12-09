@@ -38,7 +38,7 @@ enum class UserGoal(val label: String, val subtitle: String, val isCoachGoal: Bo
     PERFORMANCE("Performance", "Hit new records"),
     EAT_BETTER("Eat Better", "Plan meals & macros"),
     COACHING("Get Coaching", "Work with a coach"),
-    MONITOR_ATHLETES("Monitor Athletes", "Manage clients & track progress", isCoachGoal = true),
+    MONITOR_ATHLETES("Monitor Athletes", "Manage athletes & track progress", isCoachGoal = true),
 }
 
 /**

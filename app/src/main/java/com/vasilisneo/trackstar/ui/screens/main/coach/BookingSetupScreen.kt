@@ -264,7 +264,7 @@ fun SessionBookingWidget(
 /** The short lines under the tile's title. */
 private fun tileLines(p: BookingProfile?, loading: Boolean, next: SlotResponse?, bookedToday: Int, openSpots: Int): List<String> {
     if (p == null || loading) return emptyList()
-    if (p.setUp != true) return listOf(tr("Let your clients book sessions with you"), tr("Tap to set up"))
+    if (p.setUp != true) return listOf(tr("Let your athletes book sessions with you"), tr("Tap to set up"))
     if (p.enabled == false) return listOf(tr("Booking is off"), tr("Tap to turn it back on"))
     val first = next?.let { "${tr("Next")}: ${relativeDay(it.date)} · ${it.startTime}" } ?: tr("Nothing booked yet")
     return listOf(first, com.vasilisneo.trackstar.ui.i18n.trf("%s booked today", bookedToday) + " · " +
@@ -320,11 +320,11 @@ fun BookingSetupScreen(coachName: String, onClose: () -> Unit, onFinished: () ->
                         verticalArrangement = Arrangement.spacedBy(24.dp)) {
                         when (s) {
                             0 -> Intro()
-                            1 -> { StepTitle("Your business", "This is what your clients see when they book.")
+                            1 -> { StepTitle("Your business", "This is what your athletes see when they book.")
                                    BusinessFields(draft) { draft = it } }
                             2 -> { StepTitle("Booking rules", "You can change these any time.")
                                    RulesFields(draft) { draft = it } }
-                            else -> { StepTitle("Notify your clients", "Clients can still turn these off for themselves.")
+                            else -> { StepTitle("Notify your athletes", "Athletes can still turn these off for themselves.")
                                       NotifyFields(draft) { draft = it }
                                       error?.let { RawText(it, fontSize = 13.sp, color = Color(0xFFFF6B6B)) } }
                         }
@@ -363,13 +363,13 @@ private fun Intro() {
             Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(28.dp))
         }
         Text("Session booking", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Let your clients book one-on-one sessions and group classes with you, right in the app.",
+        Text("Let your athletes book one-on-one sessions and group classes with you, right in the app.",
             fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
     }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        IntroStep(Icons.Filled.Storefront, "Your business", "Your name, gym and a cover photo, so clients know who they're booking with.")
-        IntroStep(Icons.Filled.Schedule, "Your rules", "How far ahead clients can book, and how late they can cancel.")
-        IntroStep(Icons.Filled.NotificationsActive, "Your clients hear about it", "They're told when you add sessions and when a full one frees a spot.")
+        IntroStep(Icons.Filled.Storefront, "Your business", "Your name, gym and a cover photo, so athletes know who they're booking with.")
+        IntroStep(Icons.Filled.Schedule, "Your rules", "How far ahead athletes can book, and how late they can cancel.")
+        IntroStep(Icons.Filled.NotificationsActive, "Your athletes hear about it", "They're told when you add sessions and when a full one frees a spot.")
         IntroStep(Icons.Filled.CalendarMonth, "Then add your sessions", "Open times in your schedule: 1 place for one-on-one, more for a class.")
     }
 }
@@ -436,7 +436,7 @@ fun BookingSettingsScreen(onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Session booking", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            Text(if (enabled) "Your clients can book your sessions." else "Off: clients can't see or book your sessions.",
+                            Text(if (enabled) "Your athletes can book your sessions." else "Off: athletes can't see or book your sessions.",
                                 fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
                         }
                         AccentSwitch(enabled) { on ->
@@ -446,7 +446,7 @@ fun BookingSettingsScreen(onClose: () -> Unit) {
                     }
                     Section("Your business") { BusinessFields(draft) { draft = it } }
                     Section("Booking rules") { RulesFields(draft) { draft = it } }
-                    Section("Notify your clients") { NotifyFields(draft) { draft = it } }
+                    Section("Notify your athletes") { NotifyFields(draft) { draft = it } }
                     error?.let { RawText(it, fontSize = 13.sp, color = Color(0xFFFF6B6B)) }
                 }
             }
@@ -476,7 +476,7 @@ private fun BusinessFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Cover photo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Your gym or you at work. It fills your booking card on your clients' Home.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("Your gym or you at work. It fills your booking card on your athletes' Home.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
             Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)).clickable { pick() }, contentAlignment = Alignment.Center) {
                 BookingCoverBackdrop(if (draft.removeLogo) null else draft.logoUrl, Modifier.fillMaxSize(), local = draft.logo, iconSize = 48.dp)
@@ -520,9 +520,9 @@ private fun Field(label: String, placeholder: String, value: String, onChange: (
 @Composable
 private fun RulesFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Choice("How far ahead can clients book?", "Sessions further out stay hidden until then.",
+        Choice("How far ahead can athletes book?", "Sessions further out stay hidden until then.",
             BookingRules.bookAheadDays, draft.bookAheadDays, BookingRules::aheadLabel) { onChange(draft.copy(bookAheadDays = it)) }
-        Choice("Until when can clients cancel?", "Closer to the start, they'll need to message you.",
+        Choice("Until when can athletes cancel?", "Closer to the start, they'll need to message you.",
             BookingRules.cancelCutoffHours, draft.cancelCutoffHours, BookingRules::cutoffLabel) { onChange(draft.copy(cancelCutoffHours = it)) }
     }
 }

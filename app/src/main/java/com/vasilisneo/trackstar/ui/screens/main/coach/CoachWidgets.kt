@@ -142,7 +142,7 @@ internal fun TeamWeekWidget(planned: List<Int>, done: List<Int>, today: Int, mod
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             CoachWidgetHeader("Team this week", Icons.Filled.Groups, trailing = null)
-            Text("Sessions your clients have done, out of those planned", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+            Text("Sessions your athletes have done, out of those planned", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(78.dp)) {
