@@ -250,7 +250,7 @@ private fun LevelUpCard(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(76.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.horizontalGradient(
@@ -270,7 +270,7 @@ private fun LevelUpCard(onClick: () -> Unit) {
             Text("Level Up", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text("Start your 7-day free trial", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp))
+        ArrowCircle(Color.White)
     }
 }
 
@@ -284,7 +284,7 @@ private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(76.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(accent.copy(alpha = 0.08f))
             .clickable(onClick = onClick)
@@ -293,18 +293,24 @@ private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, 
         Icon(Icons.Filled.MilitaryTech, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
         Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(modifier = Modifier.weight(1f))
-        Box(
+        // Gold has nothing above it to upgrade to — just the arrow.
+        if (plan != com.vasilisneo.trackstar.data.billing.AppPlan.GOLD) Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(accent.copy(alpha = 0.2f))
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
-            Text(
-                if (plan == com.vasilisneo.trackstar.data.billing.AppPlan.GOLD) "Manage" else "Upgrade",
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent,
-            )
+            Text("Upgrade", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
+        ArrowCircle(accent)
+    }
+}
+
+/** The plan cards' arrow, in a soft circle tinted to the card. iOS: ProfileView.arrowCircle. */
+@Composable
+private fun ArrowCircle(tint: Color) {
+    Box(Modifier.size(32.dp).clip(CircleShape).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -428,13 +434,13 @@ private fun LogoutSection(onLogout: () -> Unit) {
     ProfileGroup {
         ProfileRow(icon = Icons.AutoMirrored.Filled.Logout, label = "Log Out", showChevron = false, onClick = onLogout)
     }
-    // The app's version and build, quietly under Log Out — handy for support. iOS: ProfileView.
+    // The app's version, quietly under Log Out — handy for support. iOS: ProfileView.
     androidx.compose.material3.Text(
-        "Version ${com.vasilisneo.trackstar.BuildConfig.VERSION_NAME} (${com.vasilisneo.trackstar.BuildConfig.VERSION_CODE})",
+        "Version ${com.vasilisneo.trackstar.BuildConfig.VERSION_NAME}",
         fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
         color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
     )
 }
 
