@@ -27,11 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -96,9 +103,14 @@ private fun LiveDot(color: Color, pulsing: Boolean) {
     Box(Modifier.size(8.dp).alpha(alpha).clip(CircleShape).background(color))
 }
 
-/** A minimised workout: what you're on now (or resting before it), and the sets done. */
+/** A minimised workout: what you're on now (or resting before it), and the sets done. One started
+ *  over 12 hours ago was left, so it asks what to do with it instead (UnfinishedSessionCard). */
 @Composable
-fun LiveSessionCard(session: ActiveSessionViewModel, onOpen: () -> Unit) {
+fun LiveSessionCard(session: ActiveSessionViewModel, onOpen: () -> Unit, onSaved: () -> Unit = {}, onDiscard: () -> Unit = {}) {
+    if (session.isStale) {
+        UnfinishedSessionCard(session, onSaved, onDiscard)
+        return
+    }
     LiveCard(Icons.Filled.FitnessCenter, session.title.ifBlank { tr("Workout") }, "In progress", paused = false,
         clock = elapsed(session.elapsedSeconds), onClick = onOpen) {
         session.currentExercise?.let { current ->
@@ -126,6 +138,65 @@ fun LiveSessionCard(session: ActiveSessionViewModel, onOpen: () -> Unit) {
         }
         RawText(trf("%1\$s/%2\$s sets", session.completedSets, session.totalSets), fontSize = 13.sp,
             fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.55f))
+    }
+}
+
+/** A workout left unfinished: when it was started and what was logged, to save as it is or discard.
+ *  iOS: UnfinishedSessionCard. */
+@Composable
+private fun UnfinishedSessionCard(session: ActiveSessionViewModel, onSaved: () -> Unit, onDiscard: () -> Unit) {
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val started = remember(session.startedAt) {
+        java.time.Instant.ofEpochMilli(session.startedAt).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.ENGLISH))
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Orange.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.History, null, tint = Orange, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Unfinished workout", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                RawText(listOf(session.title.ifBlank { tr("Workout") }, trf("Started %s", started)).joinToString(" · "),
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        RawText(
+            if (session.loggedCount == 0) tr("No sets were logged.")
+            else trf("%1\$s of %2\$s sets logged. Save them, or discard the workout.", session.loggedCount, session.totalSets),
+            fontSize = 14.sp, color = Color.White.copy(alpha = 0.75f),
+        )
+        if (session.saveFailed) Text("Couldn't save. Check your connection and try again.", fontSize = 13.sp, color = Red)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f))
+                    .clickable(enabled = !session.isSaving) { if (session.loggedCount > 0) confirmDiscard = true else onDiscard() },
+                contentAlignment = Alignment.Center,
+            ) { Text("Discard", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Red) }
+            if (session.loggedCount > 0) Box(
+                Modifier.weight(1.4f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(TrackstarAccent)
+                    .clickable(enabled = !session.isSaving) { session.finish(onSaved) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (session.isSaving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                else Text("Save what I logged", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            containerColor = Color(0xFF1A1A26),
+            title = { Text("Discard workout?", color = Color.White) },
+            text = { Text("The sets you logged will be lost.", color = Color.White.copy(alpha = 0.7f)) },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; onDiscard() }) { Text("Discard", color = Red) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancel", color = Color.White) } },
+        )
     }
 }
 

@@ -26,6 +26,10 @@ object DraftStore {
         return runCatching { NetworkClient.gson.fromJson(file.readText(), type) }.getOrNull()
     }
 
+    /** When the file was last written (epoch ms), or null if there isn't one. */
+    fun modifiedAt(name: String): Long? =
+        dir?.let { File(it, name) }?.takeIf { it.exists() }?.lastModified()?.takeIf { it > 0 }
+
     fun write(name: String, value: Any) {
         val file = dir?.let { File(it, name) } ?: return
         val json = runCatching { NetworkClient.gson.toJson(value) }.getOrNull() ?: return

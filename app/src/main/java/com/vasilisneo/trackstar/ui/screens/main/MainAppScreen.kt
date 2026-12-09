@@ -237,6 +237,8 @@ fun MainAppScreen(
                     onQuickLog = { date, sessionId -> quickLog = QuickLogViewModel(date, sessionId).apply { onPlanChanged = { workoutRefreshKey++ } } },
                     activeSession = activeSession,
                     onResumeSession = { showActiveFull = true },
+                    onStaleSessionSaved = { ActiveWorkout.end(); workoutRefreshKey++ },
+                    onDiscardSession = { ActiveWorkout.end() },
                     refreshKey = workoutRefreshKey,
                     onUpgrade = onOpenSubscription,
                     onOpenDiet = onOpenDiet,

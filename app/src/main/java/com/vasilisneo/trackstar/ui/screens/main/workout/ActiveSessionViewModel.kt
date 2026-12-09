@@ -72,15 +72,21 @@ class ActiveSessionViewModel(
         val restEndsAtWallMs: Long?,
         val restTotalSeconds: Int,
         val currentRestSetId: String?,
+        /** When something in the workout last changed — roughly when it was left. Missing in drafts
+         *  saved before it was added; the file's date stands in (see savedDraft). */
+        val lastChangeAtMs: Long? = null,
     )
 
     companion object {
+        /** A workout this old was most likely left, not still going: Home asks to save or discard it. */
+        const val STALE_AFTER_SECONDS = 12 * 3600
+
         /** A workout the app was closed in the middle of, for the signed-in user. */
         fun savedDraft(): WorkoutDraft? {
             val userId = com.vasilisneo.trackstar.data.auth.AuthTokenHolder.userId ?: return null
-            return com.vasilisneo.trackstar.data.local.DraftStore
-                .read(com.vasilisneo.trackstar.data.local.DraftStore.WORKOUT, WorkoutDraft::class.java)
-                ?.takeIf { it.userId == userId }
+            val store = com.vasilisneo.trackstar.data.local.DraftStore
+            val draft = store.read(store.WORKOUT, WorkoutDraft::class.java)?.takeIf { it.userId == userId } ?: return null
+            return if (draft.lastChangeAtMs != null) draft else draft.copy(lastChangeAtMs = store.modifiedAt(store.WORKOUT))
         }
     }
 
@@ -90,6 +96,8 @@ class ActiveSessionViewModel(
     private var ended = false
     /** Wall-clock start, so the workout's time is right after the app was closed (or asleep). */
     private val startedAtMs = draft?.startedAtMs ?: System.currentTimeMillis()
+    /** When the workout last changed (a set logged, a rest started…) — where a left workout ends. */
+    private var lastChangeAtMs = draft?.lastChangeAtMs ?: startedAtMs
     /** When the rest ends, in wall-clock time — what's saved (restEndsAt doesn't survive a restart). */
     private var restEndsAtWallMs: Long? = null
     private var lastSavedFingerprint: Int? = null
@@ -138,6 +146,14 @@ class ActiveSessionViewModel(
     private var restEndsAt = 0L
     var isSaving by mutableStateOf(false)
         private set
+    /** The last Finish didn't reach the server. */
+    var saveFailed by mutableStateOf(false)
+        private set
+
+    /** Started over 12 hours ago: left rather than still going. Home shows it as an unfinished
+     *  workout to save or discard instead of a live one. iOS: ActiveSessionViewModel.isStale. */
+    val isStale: Boolean get() = elapsedSeconds >= STALE_AFTER_SECONDS
+    val startedAt: Long get() = startedAtMs
 
     val totalSets: Int get() = exercises.sumOf { it.sets?.size ?: 0 }
     /** Logged + skipped — what "handled" means for progress and finishing. */
@@ -572,11 +588,12 @@ class ActiveSessionViewModel(
     fun finish(onSaved: () -> Unit) {
         if (isSaving) return
         isSaving = true
+        saveFailed = false
         scope.launch {
             val request = buildRequest()
             when (sessionRepository.saveSession(request)) {
                 is ApiResult.Success -> onSaved()
-                is ApiResult.Error -> Unit // stay on screen so the user can retry Finish
+                is ApiResult.Error -> saveFailed = true // stay on screen so the user can retry Finish
             }
             isSaving = false
         }
@@ -603,6 +620,8 @@ class ActiveSessionViewModel(
         val fingerprint = listOf(exercises, loggedSets, setNotes, skippedSetIds, currentRestSetId,
             restTotalSeconds, restEndsAtWallMs, title).hashCode()
         if (fingerprint == lastSavedFingerprint) return
+        // The first save after loading (or bringing a draft back) isn't the athlete doing anything.
+        if (lastSavedFingerprint != null) lastChangeAtMs = System.currentTimeMillis()
         lastSavedFingerprint = fingerprint
         com.vasilisneo.trackstar.data.local.DraftStore.write(
             com.vasilisneo.trackstar.data.local.DraftStore.WORKOUT,
@@ -611,13 +630,16 @@ class ActiveSessionViewModel(
                 exercises = exercises, planned = planned, startedAtMs = startedAtMs,
                 loggedSets = loggedSets, setNotes = setNotes, skippedSetIds = skippedSetIds.toList(),
                 restEndsAtWallMs = restEndsAtWallMs, restTotalSeconds = restTotalSeconds,
-                currentRestSetId = currentRestSetId,
+                currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs,
             ),
         )
     }
 
     private fun buildRequest(): WorkoutSessionRequest {
-        val nowEpoch = System.currentTimeMillis() / 1000.0
+        // A left workout ends when it was last touched, not now — days of clock aren't its length.
+        val endMs = if (isStale) lastChangeAtMs else System.currentTimeMillis()
+        val nowEpoch = endMs / 1000.0
+        val durationSeconds = if (isStale) ((lastChangeAtMs - startedAtMs) / 1000).toInt().coerceAtLeast(0) else elapsedSeconds
         val dateEpoch = date.atStartOfDay(ZoneId.systemDefault()).toEpochSecond().toDouble()
 
         val summaries = exercises.map { exercise ->
@@ -645,7 +667,7 @@ class ActiveSessionViewModel(
             id = UUID.randomUUID().toString(),
             date = dateEpoch,
             completedAt = nowEpoch,
-            durationSeconds = elapsedSeconds,
+            durationSeconds = durationSeconds,
             exercises = summaries,
             planSessionId = sessionId,
             title = title,
@@ -654,7 +676,7 @@ class ActiveSessionViewModel(
         return WorkoutSessionRequest(
             clientId = UUID.randomUUID().toString(),
             date = date.toString(),
-            durationSeconds = elapsedSeconds,
+            durationSeconds = durationSeconds,
             sessionData = sessionData,
         )
     }

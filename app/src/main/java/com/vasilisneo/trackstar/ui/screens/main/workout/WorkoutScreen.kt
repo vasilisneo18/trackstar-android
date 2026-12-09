@@ -137,6 +137,9 @@ fun WorkoutScreen(
     onQuickLog: (date: LocalDate, sessionId: String) -> Unit = { _, _ -> },
     activeSession: ActiveSessionViewModel? = null,
     onResumeSession: () -> Unit = {},
+    // A workout left over 12 hours: saved as it was, or discarded, from its card.
+    onStaleSessionSaved: () -> Unit = {},
+    onDiscardSession: () -> Unit = {},
     refreshKey: Int = 0,
     onUpgrade: () -> Unit = {},
     onOpenDiet: () -> Unit = {},
@@ -525,7 +528,8 @@ fun WorkoutScreen(
         ) {
             item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
             // A minimised workout / recording stays first, on every day.
-            if (activeSession != null) item(key = "live-session") { LiveSessionCard(activeSession, onOpen = onResumeSession) }
+            if (activeSession != null) item(key = "live-session") { LiveSessionCard(activeSession, onOpen = onResumeSession,
+                onSaved = onStaleSessionSaved, onDiscard = onDiscardSession) }
             if (recordingMinimised) item(key = "live-recording") {
                 LiveRecordingCard(recorderSnapshot, onOpen = { recordIndoor = recorderSnapshot.indoor; recordActivityType = recorderSnapshot.type })
             }
