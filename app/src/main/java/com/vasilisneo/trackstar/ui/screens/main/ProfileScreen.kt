@@ -428,6 +428,14 @@ private fun LogoutSection(onLogout: () -> Unit) {
     ProfileGroup {
         ProfileRow(icon = Icons.AutoMirrored.Filled.Logout, label = "Log Out", showChevron = false, onClick = onLogout)
     }
+    // The app's version and build, quietly under Log Out — handy for support. iOS: ProfileView.
+    androidx.compose.material3.Text(
+        "Version ${com.vasilisneo.trackstar.BuildConfig.VERSION_NAME} (${com.vasilisneo.trackstar.BuildConfig.VERSION_CODE})",
+        fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    )
 }
 
 @Composable
