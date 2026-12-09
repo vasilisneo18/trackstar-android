@@ -1305,9 +1305,10 @@ private fun BookCoverCard(
                     fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f))
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.align(Alignment.End).clip(CircleShape).background(Color.White).padding(horizontal = 16.dp).height(32.dp),
+            Box(Modifier.align(Alignment.End).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).padding(horizontal = 16.dp).height(32.dp),
                 contentAlignment = Alignment.Center) {
-                Text("Book", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+                Text("Book", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
         }
     }
