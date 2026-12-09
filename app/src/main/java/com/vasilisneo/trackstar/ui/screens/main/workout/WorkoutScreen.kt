@@ -306,21 +306,25 @@ fun WorkoutScreen(
     // swiping the day strip instead (CollapsingDayStrip).
     val dayActivities = com.vasilisneo.trackstar.data.activity.ActivityStore.activitiesOn(selectedDate, allActivities)
 
+    // A past day shows what happened: the workout, steps, the activities recorded, diet and weight.
+    // Recording and booking are for today on (while rearranging everything shows, so it can move).
+    val recordable = !isPast || rearranging
+
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
-        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || pastSteps == 0)
+        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || (pastSteps == 0 && dayActivities.isEmpty()))
         HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
-        HomeWidget.Activity -> showActivityWidget.value
+        HomeWidget.Activity -> showActivityWidget.value && recordable
         // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
         HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
             (rearranging || dayActivities.isNotEmpty())
-        HomeWidget.Slopes -> showSlopesWidget.value
-        HomeWidget.Hiking -> hikingVisible
+        HomeWidget.Slopes -> showSlopesWidget.value && recordable
+        HomeWidget.Hiking -> hikingVisible && recordable
         HomeWidget.Book -> showBookSession && !isPast && showBookWidget.value
         HomeWidget.Diet -> showDietWidget.value
         HomeWidget.Weight -> showWeightWidget.value
         // Not on Android yet.
-        HomeWidget.Cardio -> showCardioWidget.value
+        HomeWidget.Cardio -> showCardioWidget.value && recordable
     }
 
     fun remove(w: HomeWidget) = when (w) {
@@ -340,7 +344,7 @@ fun WorkoutScreen(
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (displaySessions.isEmpty()) {
-                if (isPast) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() }
+                if (isPast) { if (dayActivities.isEmpty()) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() } }
                 else PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
                     weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
@@ -424,7 +428,8 @@ fun WorkoutScreen(
             HomeWidget.Diet -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = onOpenDiet, date = selectedDate,
                 half = half, onLongPress = openMenu)
             HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
-                onOpen = { showWeightDetail = true }, onLog = { showLogWeight = true }, half = half, onLongPress = openMenu)
+                onOpen = { showWeightDetail = true }, onLog = { showLogWeight = true }, half = half, onLongPress = openMenu,
+                pastDay = if (isPast) selectedDate else null)
             HomeWidget.Cardio -> com.vasilisneo.trackstar.ui.screens.main.activity.CardioHomeCard(date = selectedDate,
                 onRecord = openCardio, onLongPress = openMenu)
         }
@@ -554,7 +559,7 @@ fun WorkoutScreen(
                 }
             }
             // Add widget — after the last card, styled like one (mirrors iOS).
-            if (hasHiddenWidgets && !rearranging) item(key = "add-widget") {
+            if (hasHiddenWidgets && !rearranging && !isPast) item(key = "add-widget") {
                 Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
                     AddWidgetButton(onClick = { showWidgetGallery = true })
                 }

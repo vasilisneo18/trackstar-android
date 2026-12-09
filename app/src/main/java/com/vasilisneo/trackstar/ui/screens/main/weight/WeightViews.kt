@@ -159,15 +159,18 @@ object WeightExample {
 
 // MARK: - Home card
 
-/** Tap to open the progress page; + logs a weigh-in. Half width shows the number, change and BMI only. */
+/** Tap to open the progress page; + logs a weigh-in. Half width shows the number, change and BMI only.
+ *  [pastDay] (a past day picked on Home): that day's weigh-in, or that there wasn't one, and no logging. */
 @Composable
 fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sample: Boolean = false,
-               onLongPress: (() -> Unit)? = null, modifier: Modifier = Modifier, preview: Boolean = false) {
+               onLongPress: (() -> Unit)? = null, modifier: Modifier = Modifier, preview: Boolean = false,
+               pastDay: LocalDate? = null) {
     val state by WeightStore.state.collectAsState()
     LaunchedEffect(Unit) { if (!sample) WeightStore.refresh() }
     // In Add widget, with no weigh-ins: what the card is for and the card in use. On Home an empty
     // card just asks for a first weigh-in.
-    val intro = preview && !sample && state.entries.isEmpty()
+    val intro = preview && !sample && pastDay == null && state.entries.isEmpty()
+    val pastEntry = pastDay?.let { d -> state.entries.firstOrNull { it.date == d.toString() } }
     val entries = if (sample) WeightExample.entries else state.entries
     val change = if (sample) WeightExample.CHANGE_KG else state.change(30)
     val target = if (sample) WeightExample.TARGET_KG else state.targetWeightKg
@@ -185,7 +188,21 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                     Text("Weight", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 val latest = entries.lastOrNull()
-                if (intro) {
+                if (pastDay != null) {
+                    // A past day: what was logged then, nothing to log.
+                    if (pastEntry != null) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            RawText(WeightFormat.string(pastEntry.weightKg), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Spacer(Modifier.width(4.dp))
+                            RawText(WeightFormat.unit, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(bottom = 5.dp))
+                        }
+                        RawText(shortDay(pastEntry.date), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+                    } else {
+                        RawText(com.vasilisneo.trackstar.ui.i18n.trf("No weight logged on %s.", shortDay(pastDay.toString())),
+                            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
+                    }
+                } else if (intro) {
                     Text("See your progress, BMI and goal at a glance.", fontSize = 13.sp, fontWeight = FontWeight.Medium,
                         color = Color.White.copy(alpha = 0.65f))
                     Spacer(Modifier.weight(1f))
@@ -213,12 +230,16 @@ fun WeightCard(onOpen: () -> Unit, onLog: () -> Unit, half: Boolean = false, sam
                         WeightCard(onOpen = {}, onLog = {}, sample = true)
                     }
                 }
-            } else if (entries.size >= 2 && !half) {
+            } else if (pastEntry != null) {
+                // Up to the day shown.
+                val upTo = entries.filter { it.date <= pastEntry.date }.takeLast(30)
+                if (upTo.size >= 2 && !half) WeightSparkline(upTo, Modifier.width(120.dp).fillMaxHeight().padding(top = 44.dp, bottom = 8.dp))
+            } else if (pastDay == null && entries.size >= 2 && !half) {
                 WeightSparkline(entries.takeLast(30), Modifier.width(120.dp).fillMaxHeight().padding(top = 44.dp, bottom = 8.dp))
             }
         }
-        // Log weight, in the corner (empty, the whole card does it).
-        if (!intro) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+        // Log weight, in the corner (empty, the whole card does it). Not on a past day.
+        if (!intro && pastDay == null) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
             .clickable(onClick = onLog), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Add, tr("Log weight"), tint = Color.White, modifier = Modifier.size(18.dp))
         }
