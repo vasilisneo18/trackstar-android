@@ -417,8 +417,8 @@ fun WorkoutScreen(
                 onLongPress = openMenu,
             )
             HomeWidget.Book ->
-                if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
-                else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
+                if (half) BookHalfTile(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking)
+                else BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking)
             HomeWidget.Diet -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = onOpenDiet, date = selectedDate,
                 half = half, onLongPress = openMenu)
             HomeWidget.Weight -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(
@@ -1205,7 +1205,13 @@ private fun BookedSessionCard(slot: com.vasilisneo.trackstar.data.api.SlotRespon
 private fun BookSessionDashboardCard(
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     loading: Boolean = false,
+    coach: com.vasilisneo.trackstar.data.api.BookingProfile? = null,
 ) {
+    // The coach added a cover photo: their card, with the photo behind it.
+    coach?.logoUrl?.takeIf { it.isNotBlank() }?.let { cover ->
+        BookCoverCard(cover, coach.displayName, slots, loading)
+        return
+    }
     // No open slots → a plain full-width prompt (a lone half tile looks empty).
     if (slots.isEmpty()) {
         Box(Modifier.loadingShimmer(loading)) { FullPromptCard(Icons.Filled.EventAvailable, "Book session", "Reserve a slot with your coach.") }
@@ -1241,10 +1247,69 @@ private fun BookSessionDashboardCard(
 
 // Half width "Book session" (beside another widget): the next free slot, or the prompt.
 @Composable
-private fun BookHalfTile(slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>, loading: Boolean) {
+private fun BookHalfTile(
+    slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
+    loading: Boolean,
+    coach: com.vasilisneo.trackstar.data.api.BookingProfile? = null,
+) {
+    val subtitle = slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach.")
+    val cover = coach?.logoUrl?.takeIf { it.isNotBlank() }
     Box(Modifier.fillMaxWidth().height(164.dp).loadingShimmer(loading)) {
-        HalfTile(Icons.Filled.EventAvailable, "Book session",
-            slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach."))
+        if (cover == null) {
+            HalfTile(Icons.Filled.EventAvailable, "Book session", subtitle)
+        } else {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))) {
+                com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover, Modifier.fillMaxSize())
+                Column(Modifier.fillMaxSize().padding(14.dp)) {
+                    Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
+                    androidx.compose.material3.Text(coach.displayName.ifBlank { tr("Book session") }, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    androidx.compose.material3.Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 2)
+                }
+            }
+        }
+    }
+}
+
+// Full width with the coach's cover photo: their name on top, the next open slots below.
+@Composable
+private fun BookCoverCard(
+    cover: String,
+    name: String,
+    slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
+    loading: Boolean,
+) {
+    Box(Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(CardFill).loadingShimmer(loading).padding(10.dp)) {
+        com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
+        Column(Modifier.fillMaxSize().padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.Text(name.ifBlank { tr("Book session") }, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (slots.isEmpty()) {
+                Text("Reserve a slot with your coach.", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f))
+            }
+            slots.take(2).forEach { slot ->
+                androidx.compose.material3.Text(slotDayTime(slot) + " · " +
+                    (if (slot.remaining == 1) tr("1 spot left") else trf("%s spots left", slot.remaining)),
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f))
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.align(Alignment.End).clip(CircleShape).background(Color.White).padding(horizontal = 16.dp).height(32.dp),
+                contentAlignment = Alignment.Center) {
+                Text("Book", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+            }
+        }
     }
 }
 

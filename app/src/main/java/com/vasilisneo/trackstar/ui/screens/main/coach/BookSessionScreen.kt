@@ -389,8 +389,6 @@ private fun BookingChip(text: String, onClick: () -> Unit) {
 @Composable
 private fun CoachBookingHeader(c: com.vasilisneo.trackstar.data.api.BookingProfile) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
-        BookingLogo(c.logoUrl, 44.dp)
-        Spacer(Modifier.size(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             androidx.compose.material3.Text(c.displayName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
             val place = listOfNotNull(c.gymName, c.address).filter { it.isNotBlank() }.joinToString(" · ")

@@ -29,6 +29,9 @@ sealed interface SessionDisplay {
     data class Upcoming(val planned: PlannedSessionResponse) : SessionDisplay
 }
 
+/** The coach's booking card from the last load, so Home shows the cover straight away. */
+private var lastCoachBooking: com.vasilisneo.trackstar.data.api.BookingProfile? = null
+
 // Loads the selected week's plan (GET /api/plan?weekIdentifier=) and all completed sessions
 // (GET /api/sessions), following the same AndroidViewModel(app)-owns-its-repos pattern as
 // ProfileViewModel. Silently keeps stale data on ApiResult.Error, matching that precedent.
@@ -175,6 +178,10 @@ class WorkoutViewModel(
                 .take(3)
         }
 
+    /** The client's coach as their booking card shows them (name and cover photo). */
+    var coachBooking by mutableStateOf(lastCoachBooking)
+        private set
+
     // False until the first network refresh finishes — booking cards shimmer over the cached slots.
     var bookingsLoaded by mutableStateOf(false)
         private set
@@ -186,6 +193,7 @@ class WorkoutViewModel(
             (bookingRepository.myBookings() as? ApiResult.Success)?.let { bookings = it.data }
             (bookingRepository.availableSlots() as? ApiResult.Success)?.let { availableSlots = it.data }
             bookingsLoaded = true
+            (bookingRepository.coachBookingProfile() as? ApiResult.Success)?.let { coachBooking = it.data; lastCoachBooking = it.data }
         }
     }
 

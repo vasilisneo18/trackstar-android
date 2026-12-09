@@ -161,9 +161,9 @@ internal data class BookingDraft(
     val hasName: Boolean get() = businessName.isNotBlank()
     val showsLogo: Boolean get() = logo != null || (logoUrl != null && !removeLogo)
 
-    /** The update to send, uploading a new logo first. */
+    /** The update to send, uploading a new cover photo first (the server still calls it the logo). */
     suspend fun update(): BookingProfileUpdate {
-        val logoId = logo?.let { CommunityStore.upload(it, maxSide = 800).id }
+        val logoId = logo?.let { CommunityStore.upload(it, maxSide = 1200).id }
         return BookingProfileUpdate(
             businessName = businessName, gymName = gymName, address = address,
             logoId = logoId, removeLogo = if (logoId == null && removeLogo) true else null,
@@ -217,16 +217,11 @@ fun SessionBookingWidget(
                 )
                 .padding(10.dp)
         ) {
-            // Graphite backdrop with a large faded calendar, like the Cardio card's.
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1A1A1A), Color(0xFF3D3D3D))))) {
-                Icon(Icons.Filled.EventAvailable, null, tint = Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp).size(64.dp))
-            }
+            // The cover photo, or a graphite backdrop with a large faded calendar like the Cardio card's.
             val setUp = profile?.setUp == true
+            BookingCoverBackdrop(if (setUp) profile?.logoUrl else null, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(10.dp)) {
-                if (setUp && !profile?.logoUrl.isNullOrBlank()) BookingLogo(profile?.logoUrl, 32.dp)
-                else Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
                 }
                 Spacer(Modifier.width(8.dp))
@@ -271,16 +266,6 @@ private fun relativeDay(iso: String): String {
         today -> tr("Today")
         today.plusDays(1) -> tr("Tomorrow")
         else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale.getDefault()))
-    }
-}
-
-/** The coach's logo in a circle, or a calendar mark when there isn't one. */
-@Composable
-fun BookingLogo(url: String?, size: Dp, local: Uri? = null) {
-    Box(Modifier.size(size).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(size * 0.45f))
-        val model: Any? = local ?: url?.takeIf { it.isNotBlank() }
-        if (model != null) AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -370,7 +355,7 @@ private fun Intro() {
             fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
     }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        IntroStep(Icons.Filled.Storefront, "Your business", "Your name, gym and logo, so clients know who they're booking with.")
+        IntroStep(Icons.Filled.Storefront, "Your business", "Your name, gym and a cover photo, so clients know who they're booking with.")
         IntroStep(Icons.Filled.Schedule, "Your rules", "How far ahead clients can book, and how late they can cancel.")
         IntroStep(Icons.Filled.NotificationsActive, "Your clients hear about it", "They're told when you add sessions and when a full one frees a spot.")
         IntroStep(Icons.Filled.CalendarMonth, "Then add your sessions", "Open times in your schedule: 1 place for one-on-one, more for a class.")
@@ -467,28 +452,33 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 
 // MARK: - Fields
 
-/** Logo, business name, gym and address. */
+/** Cover photo, business name, gym and address. */
 @Composable
 private fun BusinessFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit) {
+    var framing by remember { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onChange(draft.copy(logo = uri, removeLogo = false))
+        if (uri != null) framing = uri
     }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(84.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                contentAlignment = Alignment.Center) {
-                if (draft.showsLogo) {
-                    AsyncImage(model = draft.logo ?: draft.logoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Icon(Icons.Filled.AddPhotoAlternate, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(26.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Cover photo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text("Your gym or you at work. It fills your booking card on your clients' Home.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+            }
+            Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)).clickable { pick() }, contentAlignment = Alignment.Center) {
+                BookingCoverBackdrop(if (draft.removeLogo) null else draft.logoUrl, Modifier.fillMaxSize(), local = draft.logo, iconSize = 48.dp)
+                if (!draft.showsLogo) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Filled.AddPhotoAlternate, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
+                        Text("Add a cover photo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
+                    }
                 }
             }
-            Spacer(Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Logo or photo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Your gym's logo, or a photo of you.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
-                if (draft.showsLogo) {
+            if (draft.showsLogo) {
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text("Change", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TrackstarAccent,
+                        modifier = Modifier.clickable { pick() })
                     Text("Remove", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF6B6B),
                         modifier = Modifier.clickable { onChange(draft.copy(logo = null, removeLogo = true)) })
                 }
@@ -497,6 +487,11 @@ private fun BusinessFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit
         Field("Business name", "e.g. Maria Fitness Coaching", draft.businessName) { onChange(draft.copy(businessName = it)) }
         Field("Gym or studio (optional)", "e.g. Iron Gym Nicosia", draft.gymName) { onChange(draft.copy(gymName = it)) }
         Field("Address (optional)", "Where your sessions happen", draft.address) { onChange(draft.copy(address = it)) }
+    }
+    framing?.let { source ->
+        BookingCoverFramer(source, title = draft.businessName.ifBlank { tr("Session booking") },
+            onDismiss = { framing = null },
+            onDone = { onChange(draft.copy(logo = it, removeLogo = false)) })
     }
 }
 
