@@ -141,16 +141,11 @@ class WorkoutViewModel(
     var coachSlots by mutableStateOf<List<com.vasilisneo.trackstar.data.api.SlotResponse>>(emptyList())
         private set
 
-    /** Coach: the next session they run on the selected day — the first not yet finished today, the
-     *  first on a future day, null on a past day or a day without sessions (mirrors iOS coachNextSlot). */
-    val coachNextSlot: com.vasilisneo.trackstar.data.api.SlotResponse?
+    /** Coach: the sessions they run on the selected day, in order (none on a past day). Mirrors iOS coachDaySlots. */
+    val coachDaySlots: List<com.vasilisneo.trackstar.data.api.SlotResponse>
         get() {
-            val today = LocalDate.now()
-            if (selectedDate.isBefore(today)) return null
-            val day = coachSlots.filter { it.date == selectedDate.toString() }.sortedBy { it.startTime }
-            if (selectedDate != today) return day.firstOrNull()
-            val now = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-            return day.firstOrNull { it.endTime > now }
+            if (selectedDate.isBefore(LocalDate.now())) return emptyList()
+            return coachSlots.filter { it.date == selectedDate.toString() }.sortedBy { it.startTime }
         }
 
     fun loadCoachSlots() {

@@ -508,16 +508,20 @@ fun WorkoutScreen(
                 LiveRecordingCard(recorderSnapshot, onOpen = { recordIndoor = recorderSnapshot.indoor; recordActivityType = recorderSnapshot.type })
             }
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
-            // Coach: their next session on this day (same look as an athlete's booking).
-            val coachNext = viewModel.coachNextSlot
-            if (isCoach && coachNext != null) {
-                item(key = "coach-next-label") {
-                    Text(if (selectedDate == today) "Your next session today" else "Your next session",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f))
-                }
-                item(key = "coach-next") {
-                    Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
-                        BookedSessionCard(coachNext, detail = coachSessionDetail(coachNext), loading = !viewModel.bookingsLoaded)
+            // Coach: the sessions they run on this day (the same strip as the coach tab's Session
+            // booking tile); tap for the schedule on that day.
+            val coachDay = viewModel.coachDaySlots
+            if (isCoach && coachDay.isNotEmpty()) {
+                item(key = "coach-day") {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill)
+                        .loadingShimmer(!viewModel.bookingsLoaded)
+                        .clickable { onOpenCoachSchedule(selectedDate.toString()) }) {
+                        BookedTodayStrip(coachDay, isToday = selectedDate == today,
+                            dayLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault()))) { slot ->
+                            val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
+                            "${slot.startTime}–${slot.endTime} · " +
+                                (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
+                        }
                     }
                 }
             }
@@ -1169,10 +1173,6 @@ private fun NoDataForDay() {
         Text("Nothing was logged on this day.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
     }
 }
-
-// Coach's next-session line: "18:00–19:00 · 3/5 booked".
-private fun coachSessionDetail(slot: com.vasilisneo.trackstar.data.api.SlotResponse): String =
-    trf("%1\$s–%2\$s · %3\$s/%4\$s booked", slot.startTime, slot.endTime, (slot.capacity - slot.remaining).coerceAtLeast(0), slot.capacity)
 
 // Ports iOS's bookedSessionCard: a coaching session the athlete has already booked on this day —
 // accent-tinted with a border so it stands out from the workout cards.
