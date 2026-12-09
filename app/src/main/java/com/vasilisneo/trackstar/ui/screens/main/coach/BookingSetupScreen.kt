@@ -198,12 +198,15 @@ fun SessionBookingWidget(
     onOpenSchedule: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    today: List<SlotResponse> = emptyList(),
 ) {
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
+    // The sessions they run today, along the bottom (like the Book card on clients' Home).
+    val todayShown = if (profile?.isLive == true) today else emptyList()
     Box(modifier) {
-        Box(
-            Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClick = {
@@ -215,8 +218,8 @@ fun SessionBookingWidget(
                     },
                     onLongClick = if (profile?.setUp == true) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) else null,
                 )
-                .padding(10.dp)
         ) {
+        Box(Modifier.fillMaxWidth().height(164.dp).padding(10.dp)) {
             // The cover photo, or a graphite backdrop with a large faded calendar like the Cardio card's.
             val setUp = profile?.setUp == true
             BookingCoverBackdrop(if (setUp) profile?.logoUrl else null, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
@@ -241,6 +244,15 @@ fun SessionBookingWidget(
                     }
                 }
             }
+        }
+        if (todayShown.isNotEmpty()) {
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+            com.vasilisneo.trackstar.ui.screens.main.workout.BookedTodayStrip(todayShown, isToday = true, dayLabel = "") { slot ->
+                val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
+                "${slot.startTime}–${slot.endTime} · " +
+                    (if (booked == 0) tr("No bookings yet") else com.vasilisneo.trackstar.ui.i18n.trf("%s booked", "$booked/${slot.capacity}"))
+            }
+        }
         }
         TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
             MenuItem("Open schedule", Icons.Filled.CalendarMonth) { menu = false; onOpenSchedule() }

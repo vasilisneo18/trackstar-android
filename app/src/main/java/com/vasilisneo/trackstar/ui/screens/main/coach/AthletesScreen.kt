@@ -271,6 +271,7 @@ fun AthletesScreen(
                             next = viewModel.nextUpcomingSession,
                             bookedToday = viewModel.bookedToday,
                             openSpotsThisWeek = viewModel.openSpotsThisWeek,
+                            today = viewModel.todaySlots,
                             onSetUp = { bookingSetup = true },
                             onOpenSchedule = onShowAvailability,
                             onOpenSettings = { bookingSettings = true },

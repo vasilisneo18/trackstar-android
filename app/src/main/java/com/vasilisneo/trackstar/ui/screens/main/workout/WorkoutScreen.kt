@@ -1274,10 +1274,18 @@ private fun BookCardTop(
     }
 }
 
-// The bottom of the Book card: the day's booked sessions with how soon each starts. Two or more
-// swipe, starting at the next one that isn't over. Ports iOS's BookedTodayStrip.
+// The bottom of the Book card: the day's booked sessions with how soon each starts, and "Next up"
+// on the next one to start. Two or more swipe, starting at the next one that isn't over. The coach
+// tab's Session booking tile uses it too, for the sessions the coach runs today, with [detail]
+// saying who's booked. Ports iOS's BookedTodayStrip.
 @Composable
-private fun BookedTodayStrip(slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>, isToday: Boolean, dayLabel: String) {
+internal fun BookedTodayStrip(
+    slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
+    isToday: Boolean,
+    dayLabel: String,
+    detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String =
+        { "${it.startTime}–${it.endTime}${it.coachName?.let { n -> " · $n" } ?: ""}" },
+) {
     // Ticks each minute so "In 25 min" / "Now" / "Done" stay current.
     var nowMinutes by remember { androidx.compose.runtime.mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
     LaunchedEffect(Unit) {
@@ -1287,16 +1295,27 @@ private fun BookedTodayStrip(slots: List<com.vasilisneo.trackstar.data.api.SlotR
         }
     }
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (slots.size > 1) 8.dp else 14.dp)) {
-        androidx.compose.material3.Text((if (isToday) tr("Today") else dayLabel).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.4f), letterSpacing = 1.sp)
+        val start = slots.indexOfFirst { !isToday || hhmm(it.endTime) > nowMinutes }.let { if (it < 0) slots.lastIndex else it }
+        val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { slots.size }
+        // The next session to start today (none on other days, or once they've all started).
+        val nextUp = if (isToday) slots.indexOfFirst { hhmm(it.startTime) > nowMinutes } else -1
+        val shown = if (slots.size == 1) 0 else pager.currentPage
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Text((if (isToday) tr("Today") else dayLabel).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.4f), letterSpacing = 1.sp)
+            if (nextUp >= 0 && nextUp == shown) {
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.Text(tr("Next up").uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = TrackstarAccent, letterSpacing = 0.8.sp,
+                    modifier = Modifier.clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
         Spacer(Modifier.height(8.dp))
         if (slots.size == 1) {
-            BookedRow(slots[0], isToday, nowMinutes)
+            BookedRow(slots[0], isToday, nowMinutes, detail)
         } else {
-            val start = slots.indexOfFirst { !isToday || hhmm(it.endTime) > nowMinutes }.let { if (it < 0) slots.lastIndex else it }
-            val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { slots.size }
             androidx.compose.foundation.pager.HorizontalPager(state = pager, pageSpacing = 14.dp, modifier = Modifier.fillMaxWidth()) { page ->
-                BookedRow(slots[page], isToday, nowMinutes)
+                BookedRow(slots[page], isToday, nowMinutes, detail)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 slots.indices.forEach { i ->
@@ -1308,7 +1327,12 @@ private fun BookedTodayStrip(slots: List<com.vasilisneo.trackstar.data.api.SlotR
 }
 
 @Composable
-private fun BookedRow(slot: com.vasilisneo.trackstar.data.api.SlotResponse, isToday: Boolean, nowMinutes: Int) {
+private fun BookedRow(
+    slot: com.vasilisneo.trackstar.data.api.SlotResponse,
+    isToday: Boolean,
+    nowMinutes: Int,
+    detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
         Box(Modifier.size(40.dp).background(TrackstarAccent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp))
@@ -1317,7 +1341,7 @@ private fun BookedRow(slot: com.vasilisneo.trackstar.data.api.SlotResponse, isTo
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             androidx.compose.material3.Text(slot.title?.takeIf { it.isNotBlank() } ?: tr("Coaching session"), fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            androidx.compose.material3.Text("${slot.startTime}–${slot.endTime}${slot.coachName?.let { " · $it" } ?: ""}",
+            androidx.compose.material3.Text(detail(slot),
                 fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (isToday) {

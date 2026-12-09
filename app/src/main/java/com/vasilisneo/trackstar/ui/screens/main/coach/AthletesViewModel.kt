@@ -55,6 +55,12 @@ class AthletesViewModel(
     var coachSlots by mutableStateOf<List<SlotResponse>>(emptyList())
         private set
 
+    /** The sessions the coach runs today, in order. */
+    val todaySlots: List<SlotResponse> get() {
+        val today = LocalDate.now().toString()
+        return coachSlots.filter { it.date == today }.sortedBy { it.startTime }
+    }
+
     /** Booked places on today's sessions. */
     val bookedToday: Int get() {
         val today = LocalDate.now().toString()
