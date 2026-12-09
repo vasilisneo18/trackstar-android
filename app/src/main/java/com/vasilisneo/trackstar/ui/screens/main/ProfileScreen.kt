@@ -291,7 +291,7 @@ private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, 
             .height(76.dp)
             .clip(RoundedCornerShape(26.dp))
             // The plan's colour on the left, fading darker to the right.
-            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.04f))))
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.5f), accent.copy(alpha = 0.12f))))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp)
     ) {
