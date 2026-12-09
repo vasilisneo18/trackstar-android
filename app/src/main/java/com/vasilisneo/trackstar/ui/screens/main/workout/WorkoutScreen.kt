@@ -1300,6 +1300,14 @@ internal fun BookedTodayStrip(
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (slots.size > 1) 8.dp else 14.dp)) {
         val start = slots.indexOfFirst { !isToday || hhmm(it.endTime) > nowMinutes }.let { if (it < 0) slots.lastIndex else it }
         val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { slots.size }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // Swiped away: back to the next one that isn't over after a few seconds untouched.
+        LaunchedEffect(pager.currentPage, pager.isScrollInProgress, start) {
+            if (slots.size > 1 && pager.currentPage != start && !pager.isScrollInProgress) {
+                kotlinx.coroutines.delay(8_000)
+                pager.animateScrollToPage(start)
+            }
+        }
         // The next session to start today (none on other days, or once they've all started).
         val nextUp = if (isToday) slots.indexOfFirst { hhmm(it.startTime) > nowMinutes } else -1
         val shown = if (slots.size == 1) 0 else pager.currentPage
@@ -1312,6 +1320,17 @@ internal fun BookedTodayStrip(
                 androidx.compose.material3.Text(tr("Next up").uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     color = TrackstarAccent, letterSpacing = 0.8.sp,
                     modifier = Modifier.clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+            if (slots.size > 1 && pager.currentPage != start) {
+                Spacer(Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.height(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                        .clickable { scope.launch { pager.animateScrollToPage(start) } }.padding(horizontal = 8.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    androidx.compose.material3.Text(tr("Back to next"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.85f))
+                }
             }
             Spacer(Modifier.weight(1f))
             badge?.let { (title, icon) ->
