@@ -106,8 +106,6 @@ fun BookSessionScreen(
             }
             Text("Book a Session", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            viewModel.coach?.let { CoachBookingHeader(it) }
-
             val daySlots = viewModel.slotsForSelectedDay
             if (calendarMode) {
                 MonthCalendar(
@@ -382,22 +380,5 @@ private fun BookingChip(text: String, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    }
-}
-
-/** Who they're booking with, and until when they can cancel. */
-@Composable
-private fun CoachBookingHeader(c: com.vasilisneo.trackstar.data.api.BookingProfile) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            androidx.compose.material3.Text(c.displayName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
-            val place = listOfNotNull(c.gymName, c.address).filter { it.isNotBlank() }.joinToString(" · ")
-            if (place.isNotEmpty()) androidx.compose.material3.Text(place, fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1)
-            val cutoff = c.cancelCutoffHours ?: 0
-            androidx.compose.material3.Text(
-                if (cutoff > 0) com.vasilisneo.trackstar.ui.i18n.trf("Cancel up to %s hours before", cutoff)
-                else com.vasilisneo.trackstar.ui.i18n.tr("Cancel any time"),
-                fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
-        }
     }
 }
