@@ -251,7 +251,7 @@ private fun LevelUpCard(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(76.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.horizontalGradient(
                     listOf(
@@ -285,8 +285,9 @@ private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, 
         modifier = Modifier
             .fillMaxWidth()
             .height(76.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(accent.copy(alpha = 0.08f))
+            .clip(RoundedCornerShape(26.dp))
+            // The plan's colour on the left, fading darker to the right.
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.04f))))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp)
     ) {
@@ -309,8 +310,8 @@ private fun MembershipCard(plan: com.vasilisneo.trackstar.data.billing.AppPlan, 
 /** The plan cards' arrow, in a soft circle tinted to the card. iOS: ProfileView.arrowCircle. */
 @Composable
 private fun ArrowCircle(tint: Color) {
-    Box(Modifier.size(32.dp).clip(CircleShape).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+    Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
     }
 }
 
