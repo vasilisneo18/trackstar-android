@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         handleInviteIntent(intent)
         handleGroupIntent(intent)
         handleCommunityIntent(intent)
+        handleTestIntent(intent)
         handleBookingIntent(intent)
         maybeRequestNotificationPermission()
         // Apply the saved Appearance theme before the first frame so there's no midnight→theme flash.
@@ -777,6 +778,7 @@ class MainActivity : ComponentActivity() {
         handleInviteIntent(intent)
         handleGroupIntent(intent)
         handleCommunityIntent(intent)
+        handleTestIntent(intent)
         handleBookingIntent(intent)
     }
 
@@ -822,6 +824,16 @@ class MainActivity : ComponentActivity() {
             communityId != null -> com.vasilisneo.trackstar.data.community.CommunityStore.Route.Community(communityId)
             else -> null
         }
+    }
+
+    // A tapped coach-test push: a test set for me opens over Home; an athlete's result opens on the
+    // coach tab (MainAppScreen switches tab, the screen opens the test).
+    private fun handleTestIntent(intent: android.content.Intent?) {
+        if (!TokenStore(this).isLoggedIn || intent?.getStringExtra("type") != "test") return
+        val testId = intent.getStringExtra("testId") ?: return
+        val store = com.vasilisneo.trackstar.data.tests.TestStore
+        if (intent.getStringExtra("kind") == "result") store.pendingCoachTest.value = testId
+        else store.pendingMyTest.value = testId
     }
 
     // Stages an activity-group link for the join sheet (logged-in users only, like coach invites).

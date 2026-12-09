@@ -52,23 +52,23 @@ import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 
 /** Rearrange mode on Home: where each widget is on screen, and the one being dragged (ports the
  *  drag / drop delegate in iOS HomeLayout.swift). Positions are in the page's own coordinates. */
-class HomeDragState {
-    val rects = mutableStateMapOf<HomeWidget, Rect>()
-    var dragging by mutableStateOf<HomeWidget?>(null)
+class WidgetDragState<W : Any> {
+    val rects = mutableStateMapOf<W, Rect>()
+    var dragging by mutableStateOf<W?>(null)
     var draggingHalf by mutableStateOf(false)
     /** The finger, and where it grabbed the widget (from the widget's top-left). */
     var finger by mutableStateOf(Offset.Zero)
     var grab by mutableStateOf(Offset.Zero)
     /** The dragged widget's size, kept in case its place scrolls off screen. */
     var size by mutableStateOf(Size.Zero)
-    var hint by mutableStateOf<Pair<HomeWidget, HomeDropZone>?>(null)
+    var hint by mutableStateOf<Pair<W, HomeDropZone>?>(null)
     internal var container: LayoutCoordinates? = null
 
-    fun widgetAt(p: Offset, except: HomeWidget? = null): HomeWidget? =
+    fun widgetAt(p: Offset, except: W? = null): W? =
         rects.entries.firstOrNull { it.key != except && it.value.contains(p) }?.key
 
     /** The widget under the finger and which side of it — beside it only when the two can pair. */
-    fun zoneAt(p: Offset, canPair: (HomeWidget, HomeWidget) -> Boolean): Pair<HomeWidget, HomeDropZone>? {
+    fun zoneAt(p: Offset, canPair: (W, W) -> Boolean): Pair<W, HomeDropZone>? {
         val dragged = dragging ?: return null
         val target = widgetAt(p, except = dragged) ?: return null
         val r = rects[target] ?: return null
@@ -85,11 +85,13 @@ class HomeDragState {
     fun end() { dragging = null; hint = null }
 }
 
+typealias HomeDragState = WidgetDragState<HomeWidget>
+
 /** The page: remembers its own position so widget rects can be measured against it. */
-fun Modifier.homeDragContainer(state: HomeDragState): Modifier = onGloballyPositioned { state.container = it }
+fun Modifier.homeDragContainer(state: WidgetDragState<*>): Modifier = onGloballyPositioned { state.container = it }
 
 /** Records a widget's place on the page. */
-fun Modifier.homeCell(state: HomeDragState, widget: HomeWidget): Modifier = onGloballyPositioned { coords ->
+fun <W : Any> Modifier.homeCell(state: WidgetDragState<W>, widget: W): Modifier = onGloballyPositioned { coords ->
     val origin = state.container?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
     state.rects[widget] = coords.boundsInRoot().translate(-origin)
 }
@@ -97,12 +99,12 @@ fun Modifier.homeCell(state: HomeDragState, widget: HomeWidget): Modifier = onGl
 /** Hold a widget to pick it up, then drag; a quick swipe still scrolls the page. Runs before the
  *  list sees the touch, so once a widget is picked up the page stops scrolling. */
 @Composable
-fun Modifier.homeRearrangeGestures(
-    state: HomeDragState,
+fun <W : Any> Modifier.homeRearrangeGestures(
+    state: WidgetDragState<W>,
     enabled: Boolean,
     onPickUp: () -> Unit,
-    canPair: (HomeWidget, HomeWidget) -> Boolean,
-    onDrop: (HomeWidget, HomeWidget, HomeDropZone) -> Unit,
+    canPair: (W, W) -> Boolean,
+    onDrop: (W, W, HomeDropZone) -> Unit,
 ): Modifier {
     // The gesture outlives recompositions; read the latest layout through these.
     val pickUp by rememberUpdatedState(onPickUp)

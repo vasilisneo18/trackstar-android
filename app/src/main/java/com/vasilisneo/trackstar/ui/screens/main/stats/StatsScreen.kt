@@ -103,6 +103,11 @@ fun StatsScreen(
         }
     }
     val hazeState = remember { HazeState() }
+    // Tests from the coach: a row at the bottom once there are any, opening the full list.
+    val myTests by com.vasilisneo.trackstar.data.tests.TestStore.myTests.collectAsState()
+    var showTests by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.tests.TestStore.loadMine() }
+    if (showTests) com.vasilisneo.trackstar.ui.screens.main.tests.MyTestsListScreen(onClose = { showTests = false })
     val headerAlpha = (collapse * 2.5f).coerceIn(0f, 1f)
 
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
@@ -163,6 +168,9 @@ fun StatsScreen(
                 }
             } else {
                 item { ProgressButton(onClick = onOpenProgress) }
+            }
+            if (myTests.isNotEmpty()) {
+                item { com.vasilisneo.trackstar.ui.screens.main.tests.MyTestsStatsButton(myTests) { showTests = true } }
             }
         }
 

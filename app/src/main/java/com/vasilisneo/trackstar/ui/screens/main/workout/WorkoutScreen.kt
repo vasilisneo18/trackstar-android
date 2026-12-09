@@ -8,6 +8,8 @@ package com.vasilisneo.trackstar.ui.screens.main.workout
 // content (not a pixel copy of iOS), matching this project's "iOS visuals, Android mechanics"
 // principle for new interaction surfaces.
 
+import com.vasilisneo.trackstar.ui.screens.main.tests.doneOn
+import com.vasilisneo.trackstar.ui.screens.main.tests.openForMe
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
@@ -154,16 +156,30 @@ fun WorkoutScreen(
     androidx.compose.runtime.LaunchedEffect(refreshKey) {
         if (refreshKey > 0) viewModel.fetch()
     }
+    val testScope = androidx.compose.runtime.rememberCoroutineScope()
     // Refresh the plan whenever the app returns to the foreground, so a coach's plan change made
     // while the athlete was away shows up without a manual reopen (mirrors iOS's refresh-on-appear).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         viewModel.catchUpWithToday()
         viewModel.fetch()
         viewModel.loadBookings()
+        testScope.launch { com.vasilisneo.trackstar.data.tests.TestStore.loadMine() }
     }
     val selectedDate = viewModel.selectedDate
     val today = LocalDate.now()
     val isPast = selectedDate.isBefore(today)
+    // Tests from the coach: waiting on a result (today on), and results logged on the day shown.
+    val myTests by com.vasilisneo.trackstar.data.tests.TestStore.myTests.collectAsState()
+    val openTests = myTests.openForMe()
+    val testsDoneOnDay = myTests.doneOn(selectedDate)
+    var openMyTest by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val pendingTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingMyTest.collectAsState()
+    LaunchedEffect(pendingTest) {
+        pendingTest?.let { openMyTest = it to false; com.vasilisneo.trackstar.data.tests.TestStore.pendingMyTest.value = null }
+    }
+    openMyTest?.let { (id, log) ->
+        com.vasilisneo.trackstar.ui.screens.main.tests.MyTestDetailScreen(id, startLogging = log, onClose = { openMyTest = null })
+    }
     // Per-widget visibility — users add/remove dashboard widgets via the gallery + long-press menu.
     val showStepsWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowSteps", true)
     val showDietWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowDiet", true)
@@ -312,7 +328,8 @@ fun WorkoutScreen(
 
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
-        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || (pastSteps == 0 && dayActivities.isEmpty()))
+        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast ||
+            (pastSteps == 0 && dayActivities.isEmpty() && testsDoneOnDay.isEmpty()))
         HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
         // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
@@ -344,7 +361,7 @@ fun WorkoutScreen(
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (displaySessions.isEmpty()) {
-                if (isPast) { if (dayActivities.isEmpty()) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() } }
+                if (isPast) { if (dayActivities.isEmpty() && testsDoneOnDay.isEmpty()) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() } }
                 else PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
                     weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
@@ -545,6 +562,15 @@ fun WorkoutScreen(
                     )
                 }
                 items(booked, key = { "booked-${it.id}" }) { BookedSessionCard(it, loading = !viewModel.bookingsLoaded) }
+            }
+            // Tests logged on this day: what I did, and how it compares with last time.
+            if (testsDoneOnDay.isNotEmpty()) item(key = "tests-done") {
+                com.vasilisneo.trackstar.ui.screens.main.tests.MyTestResultsDayCard(testsDoneOnDay, onOpen = { openMyTest = it.id to false })
+            }
+            // Tests the coach set that are waiting on a result.
+            if (!isPast && openTests.isNotEmpty()) item(key = "tests-open") {
+                com.vasilisneo.trackstar.ui.screens.main.tests.MyTestsHomeCard(openTests,
+                    onOpen = { openMyTest = it.id to false }, onLog = { openMyTest = it.id to true })
             }
             // The widgets: one full width, or two side by side (a partner that isn't showing leaves
             // the other full width).
@@ -1497,14 +1523,14 @@ private fun migratedHomeLayout(prefs: android.content.SharedPreferences): String
     return if (order.isEmpty()) "" else HomeLayout.normalized(order + HomeLayout.defaultRows).raw
 }
 
-private data class AddableWidget(val id: String, val onAdd: () -> Unit)
+internal data class AddableWidget(val id: String, val onAdd: () -> Unit)
 
 // Add widget sheet — mirrors iOS's widgetGallerySheet: full height, X on the left, a large title
 // that scrolls up and hands over to a centered inline title, and the real Home cards — tap a card
 // to add it (no + badge).
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun WidgetGallerySheet(
+internal fun WidgetGallerySheet(
     hidden: List<AddableWidget>,
     onDismiss: () -> Unit,
     card: @Composable (String) -> Unit,
@@ -1573,7 +1599,7 @@ private fun WidgetGallerySheet(
 
 // Add widget pill — card-coloured, after the last card on Home (mirrors iOS addWidgetButton).
 @Composable
-private fun AddWidgetButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AddWidgetButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

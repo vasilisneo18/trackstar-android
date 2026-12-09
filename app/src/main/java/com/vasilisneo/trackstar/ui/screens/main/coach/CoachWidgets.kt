@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,40 @@ import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 import kotlin.math.roundToInt
 
 private val WidgetFill = Color.White.copy(alpha = 0.06f)
+
+/** The coach tab's widgets, in rows the coach can rearrange (the same layout as Home). Templates and
+ *  Check-ins are small enough to share a row. */
+enum class CoachWidget(override val key: String) : com.vasilisneo.trackstar.ui.screens.main.workout.LayoutWidget {
+    Templates("templates"), CheckIns("checkIns"), Booking("booking"), Attention("attention"), TeamWeek("teamWeek"), Tests("tests");
+
+    override val resizable: Boolean get() = this == Templates || this == CheckIns
+
+    companion object {
+        val defaultRows = listOf(listOf(Templates, CheckIns), listOf(Booking), listOf(Attention), listOf(TeamWeek), listOf(Tests))
+        fun parse(raw: String) = com.vasilisneo.trackstar.ui.screens.main.workout.WidgetLayout.parse(raw, entries, defaultRows)
+    }
+}
+
+/** A half-width coach tool (Templates, Check-ins): a graphite tile with its icon large and faded in
+ *  the corner, its name, and a line about it. */
+@Composable
+internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = TrackstarAccent
+    Box(modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2B2B), Color(0xFF1A1A1A)))))
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.06f),
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp).size(84.dp).rotate(-10f))
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            androidx.compose.material3.Text(detail, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.height(32.dp))
+        }
+    }
+}
 private val Warning = Color(0xFFFF9F0A)
 
 /** Up to three clients behind this week, the most missed first; tap one to open them. */

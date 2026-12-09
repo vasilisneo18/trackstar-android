@@ -199,6 +199,8 @@ fun SessionBookingWidget(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     today: List<SlotResponse> = emptyList(),
+    /** Long-press handled by the caller (the coach tab's widget menu), instead of this tile's own. */
+    onLongPress: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
@@ -216,7 +218,7 @@ fun SessionBookingWidget(
                             else -> onOpenSchedule()
                         }
                     },
-                    onLongClick = if (profile?.setUp == true) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) else null,
+                    onLongClick = onLongPress ?: if (profile?.setUp == true) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) else null,
                 )
         ) {
         Box(Modifier.fillMaxWidth().height(164.dp).padding(10.dp)) {

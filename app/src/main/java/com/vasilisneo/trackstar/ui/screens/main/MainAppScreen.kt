@@ -201,6 +201,24 @@ fun MainAppScreen(
         }
     }
 
+    // A tapped test push: Home for a test set for me, the coach tab for an athlete's result.
+    val pendingMyTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingMyTest.collectAsState()
+    val pendingCoachTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingMyTest, pendingCoachTest) {
+        val route = when {
+            pendingCoachTest != null && isCoach -> "myteam"
+            pendingMyTest != null -> "workout"
+            else -> null
+        } ?: return@LaunchedEffect
+        if (tabNavController.currentDestination?.route != route) {
+            tabNavController.navigate(route) {
+                popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = tabNavController,

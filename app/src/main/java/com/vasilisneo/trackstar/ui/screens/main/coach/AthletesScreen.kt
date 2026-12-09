@@ -7,6 +7,17 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // The + (add athlete) and templates buttons are wired to callbacks (Phase 2/4); tapping a card
 // opens the athlete detail (Phase 3).
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Settings
+import com.vasilisneo.trackstar.ui.screens.main.workout.homeCell
+import com.vasilisneo.trackstar.ui.screens.main.workout.homeDragContainer
+import com.vasilisneo.trackstar.ui.screens.main.workout.homeJiggle
+import com.vasilisneo.trackstar.ui.screens.main.workout.homeRearrangeGestures
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.animation.core.animate
@@ -146,10 +157,117 @@ fun AthletesScreen(
     val quickInfoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp
 
     // Re-fetch when returning to the roster (e.g. after adding an athlete), so a new athlete shows.
+    val testsScope = rememberCoroutineScope()
+    // Widgets: their order and which are removed, kept on the phone (see CoachWidget).
+    val prefs = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
+        remember { ctx.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE) }
+    }
+    var layoutRaw by remember { mutableStateOf(prefs.getString("coachLayout", null) ?: "") }
+    val widgetLayout = remember(layoutRaw) { CoachWidget.parse(layoutRaw) }
+    var hiddenRaw by remember { mutableStateOf(prefs.getString("coachHiddenWidgets", null) ?: "") }
+    val hidden = remember(hiddenRaw) { hiddenRaw.split(",").mapNotNull { k -> CoachWidget.entries.firstOrNull { it.key == k } }.toSet() }
+    fun setHidden(w: CoachWidget, hide: Boolean) {
+        val set = if (hide) hidden + w else hidden - w
+        hiddenRaw = CoachWidget.entries.filter { it in set }.joinToString(",") { it.key }
+        prefs.edit().putString("coachHiddenWidgets", hiddenRaw).apply()
+    }
+    var rearranging by remember { mutableStateOf(false) }
+    var showWidgetGallery by remember { mutableStateOf(false) }
+    val drag = remember { com.vasilisneo.trackstar.ui.screens.main.workout.WidgetDragState<CoachWidget>() }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.activity.compose.BackHandler(enabled = rearranging) { rearranging = false; drag.end() }
+
+    /** On screen: not removed, and has something to show (the team widgets need athletes; while
+     *  rearranging they show anyway, so they can be moved). */
+    fun isShown(w: CoachWidget): Boolean = when {
+        w in hidden -> false
+        rearranging -> true
+        w == CoachWidget.Attention || w == CoachWidget.TeamWeek -> athletes.isNotEmpty() && viewModel.weeklySummaries.isNotEmpty()
+        w == CoachWidget.Tests -> athletes.isNotEmpty()
+        else -> true
+    }
+
+    // Templates (the tile's line) and tests.
+    val templatesVm: TemplatesViewModel = viewModel()
+    var showNewTest by remember { mutableStateOf(false) }
+    var showTests by remember { mutableStateOf(false) }
+    var openTest by remember { mutableStateOf<String?>(null) }
+    val pendingTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingTest) {
+        pendingTest?.let { showTests = false; openTest = it; com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.value = null }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.tests.TestStore.loadCoach() }
+
     var skipFirstResume by remember { mutableStateOf(true) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        if (skipFirstResume) skipFirstResume = false else viewModel.fetch()
+        if (skipFirstResume) skipFirstResume = false else {
+            viewModel.fetch()
+            templatesVm.fetch()
+            testsScope.launch { com.vasilisneo.trackstar.data.tests.TestStore.loadCoach() }
+        }
         onPauseOrDispose { }
+    }
+
+    /** The Templates tile's line: how many, and the newest. */
+    val templatesDetail = templatesVm.templates.let { list ->
+        list.firstOrNull()?.let { (if (list.size == 1) tr("1 template") else trf("%d templates", list.size)) + " · " + it.name }
+            ?: tr("Plans to apply to athletes in seconds")
+    }
+
+    val coachWidgetContent: @Composable (CoachWidget, () -> Unit) -> Unit = { w, openMenu ->
+        when (w) {
+            CoachWidget.Templates -> CoachToolTile(tr("Templates"), Icons.Filled.ContentCopy, templatesDetail, onClick = onShowTemplates)
+            CoachWidget.CheckIns -> CoachToolTile(tr("Check-ins"), Icons.Filled.QrCode2, tr("Session code, attendance and gyms"), onClick = onOpenCheckIns)
+            CoachWidget.Booking -> SessionBookingWidget(
+                profile = bookingProfile,
+                loadFailed = bookingLoadFailed,
+                next = viewModel.nextUpcomingSession,
+                bookedToday = viewModel.bookedToday,
+                openSpotsThisWeek = viewModel.openSpotsThisWeek,
+                today = viewModel.todaySlots,
+                onSetUp = { bookingSetup = true },
+                onOpenSchedule = onShowAvailability,
+                onOpenSettings = { bookingSettings = true },
+                onLongPress = openMenu,
+            )
+            CoachWidget.Attention -> NeedsAttentionWidget(items = viewModel.needsAttention, onAthleteClick = onAthleteClick, onShowAll = onSeeAll)
+            CoachWidget.TeamWeek -> TeamWeekWidget(planned = viewModel.teamPlannedByDay, done = viewModel.teamCompletedByDay, today = viewModel.todayIndex)
+            CoachWidget.Tests -> com.vasilisneo.trackstar.ui.screens.main.tests.TestsWidget(
+                onOpen = { openTest = it.id }, onNew = { showNewTest = true }, onShowAll = { showTests = true })
+        }
+    }
+
+    /** A widget: long-press for Rearrange / Remove; while rearranging it wobbles and can be dragged. */
+    val coachWidgetCell: @Composable (CoachWidget, Int, Modifier) -> Unit = { w, seed, modifier ->
+        androidx.compose.runtime.DisposableEffect(w) { onDispose { drag.rects.remove(w) } }
+        if (rearranging) {
+            Box(modifier.homeCell(drag, w).homeJiggle(drag.dragging == null, seed)
+                .graphicsLayer { alpha = if (drag.dragging == w) 0.3f else 1f }) {
+                coachWidgetContent(w) {}
+                // Taps don't reach the card while rearranging.
+                Box(Modifier.matchParentSize().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null) {})
+                com.vasilisneo.trackstar.ui.screens.main.workout.HomeDropIndicator(drag.hint?.takeIf { it.first == w }?.second, Modifier.matchParentSize())
+            }
+        } else {
+            com.vasilisneo.trackstar.ui.components.IosContextMenu(
+                actions = buildList {
+                    if (w == CoachWidget.Booking && bookingProfile?.setUp == true) {
+                        add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Open schedule", Icons.Filled.CalendarMonth, onClick = onShowAvailability))
+                        add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Booking settings", Icons.Filled.Settings, onClick = { bookingSettings = true }))
+                    }
+                    add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Rearrange", Icons.Filled.OpenWith, onClick = {
+                        rearranging = true
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    }))
+                    add(com.vasilisneo.trackstar.ui.components.ContextMenuAction(
+                        "Remove widget", Icons.Filled.RemoveCircleOutline, destructive = true, onClick = { setHidden(w, true) }))
+                },
+                modifier = modifier.homeCell(drag, w),
+            ) { openMenu -> coachWidgetContent(w, openMenu) }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
@@ -162,16 +280,35 @@ fun AthletesScreen(
                     Spacer(modifier = Modifier.size(12.dp))
                     Text("Team", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.alpha(frostProgress))
                     Spacer(modifier = Modifier.weight(1f))
-                    GlassCircleIconButton(onClick = onOpenCheckIns, icon = Icons.Filled.QrCodeScanner, contentDescription = "Check-Ins")
+                    if (rearranging) {
+                        Box(Modifier.height(44.dp).clip(CircleShape).background(TrackstarAccent)
+                            .clickable { rearranging = false; drag.end() }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                            Text("Done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    } else {
+                        GlassCircleIconButton(onClick = onAddAthlete, icon = Icons.Filled.PersonAddAlt1, contentDescription = "Add athlete")
+                    }
                 }
             }
 
             CompositionLocalProvider(LocalOverscrollConfiguration provides OverscrollConfiguration()) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = drag.dragging == null,
                     contentPadding = PaddingValues(bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxSize()
+                        .homeDragContainer(drag)
+                        .homeRearrangeGestures(drag, rearranging,
+                            onPickUp = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
+                            canPair = { d, t -> widgetLayout.canPair(d, t, ::isShown) },
+                            onDrop = { w, target, zone ->
+                                val updated = widgetLayout.move(w, target, zone, ::isShown)
+                                layoutRaw = updated.raw
+                                prefs.edit().putString("coachLayout", updated.raw).apply()
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            }),
                 ) {
                     // Top block: the "coming up" booking card when booking is on, otherwise a two-line
                     // team-stats summary. Extra vertical space is baked into these composables.
@@ -222,15 +359,6 @@ fun AthletesScreen(
                         }
                     }
 
-                    // Action circles (moved out of the nav bar), kept close to the list below.
-                    item {
-                        CoachActionRow(
-                            onTemplates = onShowTemplates,
-                            onAdd = onAddAthlete,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
-
 
                     if (viewModel.isLoading && athletes.isEmpty()) {
                         item {
@@ -263,40 +391,53 @@ fun AthletesScreen(
                         }
                     }
 
-                    // Widgets, below the team.
-                    item {
-                        SessionBookingWidget(
-                            profile = bookingProfile,
-                            loadFailed = bookingLoadFailed,
-                            next = viewModel.nextUpcomingSession,
-                            bookedToday = viewModel.bookedToday,
-                            openSpotsThisWeek = viewModel.openSpotsThisWeek,
-                            today = viewModel.todaySlots,
-                            onSetUp = { bookingSetup = true },
-                            onOpenSchedule = onShowAvailability,
-                            onOpenSettings = { bookingSettings = true },
-                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
-                        )
+                    // Widgets, below the team, in the coach's order (long-press → Rearrange / Remove).
+                    if (rearranging) item(key = "rearrange-hint") {
+                        com.vasilisneo.trackstar.ui.screens.main.workout.RearrangeHint(Modifier.padding(horizontal = 16.dp))
                     }
-                    // Once the week's numbers are in.
-                    if (athletes.isNotEmpty() && viewModel.weeklySummaries.isNotEmpty()) {
-                        item {
-                            NeedsAttentionWidget(
-                                items = viewModel.needsAttention,
-                                onAthleteClick = onAthleteClick,
-                                onShowAll = onSeeAll,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                        item {
-                            TeamWeekWidget(
-                                planned = viewModel.teamPlannedByDay,
-                                done = viewModel.teamCompletedByDay,
-                                today = viewModel.todayIndex,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
+                    widgetLayout.rows.forEachIndexed { index, row ->
+                        val shown = row.filter(::isShown)
+                        if (shown.size == 2) item(key = "w-${shown[0].key}-${shown[1].key}") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                shown.forEachIndexed { i, w -> coachWidgetCell(w, index * 2 + i, Modifier.weight(1f)) }
+                            }
+                        } else if (shown.size == 1) item(key = "w-${shown[0].key}") {
+                            coachWidgetCell(shown[0], index * 2, Modifier.padding(horizontal = 16.dp))
                         }
                     }
+                    if (hidden.isNotEmpty() && !rearranging) item(key = "add-widget") {
+                        Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                            com.vasilisneo.trackstar.ui.screens.main.workout.AddWidgetButton(onClick = { showWidgetGallery = true })
+                        }
+                    }
+                }
+                // The widget being dragged follows the finger (the one in the list fades meanwhile).
+                val dragged = drag.dragging
+                if (dragged != null && drag.size.width > 0f) {
+                    Box(Modifier
+                        .offset { androidx.compose.ui.unit.IntOffset((drag.finger.x - drag.grab.x).toInt(), (drag.finger.y - drag.grab.y).toInt()) }
+                        .size(with(density) { drag.size.width.toDp() }, with(density) { drag.size.height.toDp() })
+                        .graphicsLayer { scaleX = 1.04f; scaleY = 1.04f; alpha = 0.95f; shadowElevation = 24.dp.toPx(); shape = RoundedCornerShape(20.dp) }
+                    ) { coachWidgetContent(dragged) {} }
+                }
+                // Near the top or bottom while dragging, the page scrolls.
+                androidx.compose.runtime.LaunchedEffect(dragged) {
+                    if (dragged == null) return@LaunchedEffect
+                    val edge = with(density) { 90.dp.toPx() }
+                    while (drag.dragging != null) {
+                        val h = listState.layoutInfo.viewportSize.height
+                        val step = when {
+                            drag.finger.y < edge -> -18f
+                            drag.finger.y > h - edge -> 18f
+                            else -> 0f
+                        }
+                        if (step != 0f) {
+                            listState.scrollBy(step)
+                            drag.hint = drag.zoneAt(drag.finger) { d, t -> widgetLayout.canPair(d, t, ::isShown) }
+                        }
+                        kotlinx.coroutines.delay(16)
+                    }
+                }
                 }
             }
         }
@@ -327,6 +468,21 @@ fun AthletesScreen(
         )
     }
     if (bookingSettings) BookingSettingsScreen(onClose = { bookingSettings = false })
+
+    if (showWidgetGallery) {
+        com.vasilisneo.trackstar.ui.screens.main.workout.WidgetGallerySheet(
+            hidden = CoachWidget.entries.filter { it in hidden }.map { w ->
+                com.vasilisneo.trackstar.ui.screens.main.workout.AddableWidget(w.key) {
+                    setHidden(w, false)
+                    if (hidden.size <= 1) showWidgetGallery = false
+                }
+            },
+            onDismiss = { showWidgetGallery = false },
+        ) { key -> CoachWidget.entries.firstOrNull { it.key == key }?.let { coachWidgetContent(it) {} } }
+    }
+    if (showNewTest) com.vasilisneo.trackstar.ui.screens.main.tests.NewTestScreen(athletes, onClose = { showNewTest = false }, onSaved = { openTest = it.id })
+    if (showTests) com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestsListScreen(athletes, onClose = { showTests = false })
+    openTest?.let { com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestDetailScreen(it, athletes, onClose = { openTest = null }) }
 }
 
 // Full roster, pushed from the MyTeam "Show all" button — every athlete in one scrolling card.
@@ -544,29 +700,6 @@ private fun relativeDay(iso: String): String {
     }
 }
 
-@Composable
-private fun CoachActionRow(onTemplates: () -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CircleAction(Icons.Filled.PersonAddAlt1, "Add", onAdd, Modifier.weight(1f))
-        CircleAction(Icons.Filled.ContentCopy, "Templates", onTemplates, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun CircleAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // clickable lives on the clipped circle so the press ripple is round (clip before clickable),
-    // not a square flash spanning the whole icon+label column.
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.size(8.dp))
-        Text(label, fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
-    }
-}
 
 // The whole roster in one rounded card (Revolut-style list): up to 3 rows visible, the rest behind
 // a "Show all" toggle at the bottom. Tap a row to open the athlete; long-press to remove.
@@ -664,7 +797,7 @@ private fun EmptyState() {
         Icon(Icons.Filled.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(60.dp))
         Text("No Athletes Yet", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text(
-            "Tap the + button to add an athlete by their email address.",
+            "Tap the add athlete button at the top right to invite your first athlete.",
             fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
