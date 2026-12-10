@@ -372,10 +372,11 @@ fun BookingSetupScreen(coachName: String, onClose: () -> Unit, onFinished: () ->
 @Composable
 private fun Intro() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+        // The calendar beside the title, no circle behind it.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Session booking", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(28.dp))
         }
-        Text("Session booking", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text("Let your athletes book one-on-one sessions and group classes with you, right in the app.",
             fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
     }
@@ -390,9 +391,8 @@ private fun Intro() {
 @Composable
 private fun IntroStep(icon: ImageVector, title: String, detail: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = TrackstarAccent, modifier = Modifier.size(17.dp))
-        }
+        // Plain icon, no circle.
+        Icon(icon, null, tint = TrackstarAccent, modifier = Modifier.padding(top = 1.dp).size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
