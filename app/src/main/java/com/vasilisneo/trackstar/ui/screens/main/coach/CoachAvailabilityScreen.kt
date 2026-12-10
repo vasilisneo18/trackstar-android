@@ -54,6 +54,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -133,6 +134,9 @@ fun CoachAvailabilityScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 
             val daySlots = viewModel.slotsForSelectedDay
+            // Closed that day (Booking settings → Closed days): athletes can't book it.
+            val bookingProfile by BookingProfileStore.profile.collectAsState()
+            val closedToday = bookingProfile?.closureOn(viewModel.selectedDate.toString())
             if (calendarMode) {
                 MonthCalendar(
                     selectedDate = viewModel.selectedDate,
@@ -147,6 +151,7 @@ fun CoachAvailabilityScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    closedToday?.let { BookingClosedNotice(it, forCoach = true) }
                     if (daySlots.isEmpty()) {
                         Text(trf("No sessions on %s.", prettyDate(viewModel.selectedDate.toString())),
                             fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f), modifier = Modifier.padding(top = 12.dp))
@@ -192,6 +197,7 @@ fun CoachAvailabilityScreen(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.weight(1f),
                     ) {
+                        closedToday?.let { c -> item(key = "closed") { BookingClosedNotice(c, forCoach = true) } }
                         if (daySlots.isEmpty()) {
                             item {
                                 Column(
@@ -252,12 +258,14 @@ fun CoachAvailabilityScreen(
 
     cancelling?.let { slot ->
         val hasBookings = slot.capacity - slot.remaining > 0
+        // Booked athletes are told, with the reason when one's given, and can rebook.
         ConfirmDialog(
             title = "Cancel this session?",
             message = "The session on ${prettyDate(slot.date)} at ${slot.startTime} will be removed" +
-                if (hasBookings) " and booked athletes will be notified." else ".",
+                if (hasBookings) ". Booked athletes will see your reason and can rebook." else ".",
             confirmText = "Cancel session",
-            onConfirm = { viewModel.deleteSlot(slot.id); cancelling = null },
+            askReason = hasBookings,
+            onConfirm = { reason -> viewModel.deleteSlot(slot.id, reason); cancelling = null },
             onDismiss = { cancelling = null },
         )
     }
@@ -265,9 +273,10 @@ fun CoachAvailabilityScreen(
     deletingSeries?.let { slot ->
         ConfirmDialog(
             title = "Delete permanently?",
-            message = "This session and all future weeks in its series will be removed. Any booked athletes will be notified.",
+            message = "This session and all future weeks in its series will be removed. Booked athletes will see your reason and can rebook.",
             confirmText = "Delete all",
-            onConfirm = { viewModel.deleteSlotSeries(slot.id); deletingSeries = null },
+            askReason = true,
+            onConfirm = { reason -> viewModel.deleteSlotSeries(slot.id, reason); deletingSeries = null },
             onDismiss = { deletingSeries = null },
         )
     }
@@ -363,13 +372,31 @@ private fun prettyDate(iso: String): String = runCatching {
 }.getOrDefault(iso)
 
 @Composable
-private fun ConfirmDialog(title: String, message: String, confirmText: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun ConfirmDialog(title: String, message: String, confirmText: String, askReason: Boolean = false,
+                          onConfirm: (reason: String?) -> Unit, onDismiss: () -> Unit) {
+    var reason by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1A1A26),
         title = { Text(title, color = Color.White) },
-        text = { Text(message, color = Color.White.copy(alpha = 0.75f)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmText, color = Color(0xFFE5484D)) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(message, color = Color.White.copy(alpha = 0.75f))
+                // What booked athletes are told (optional).
+                if (askReason) androidx.compose.material3.OutlinedTextField(
+                    value = reason, onValueChange = { reason = it.take(200) },
+                    placeholder = { Text("Reason (optional)", color = Color.White.copy(alpha = 0.4f)) },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = TrackstarAccent, unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                        cursorColor = TrackstarAccent),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(reason.trim().ifEmpty { null }) }) { Text(confirmText, color = Color(0xFFE5484D)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Keep", color = Color.White.copy(alpha = 0.8f)) } },
     )
 }

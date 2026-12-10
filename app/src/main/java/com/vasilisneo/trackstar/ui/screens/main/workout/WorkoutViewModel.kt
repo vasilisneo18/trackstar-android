@@ -181,11 +181,22 @@ class WorkoutViewModel(
     var bookingsLoaded by mutableStateOf(false)
         private set
 
+    /** Sessions the coach cancelled while the athlete was booked — on Home with the reason until
+     *  they rebook or dismiss them. */
+    var cancelledBookings by mutableStateOf<List<com.vasilisneo.trackstar.data.api.SlotResponse>>(emptyList())
+        private set
+
+    fun dismissCancelledBooking(slot: com.vasilisneo.trackstar.data.api.SlotResponse) {
+        cancelledBookings = cancelledBookings.filterNot { it.id == slot.id }
+        viewModelScope.launch { bookingRepository.dismissCancelled(slot.id) }
+    }
+
     fun loadBookings() {
         viewModelScope.launch {
             bookingRepository.cachedMyBookings()?.let { if (bookings.isEmpty()) bookings = it }
             bookingRepository.cachedAvailableSlots()?.let { if (availableSlots.isEmpty()) availableSlots = it }
             (bookingRepository.myBookings() as? ApiResult.Success)?.let { bookings = it.data }
+            (bookingRepository.cancelledBookings() as? ApiResult.Success)?.let { cancelledBookings = it.data }
             (bookingRepository.availableSlots() as? ApiResult.Success)?.let { availableSlots = it.data }
             bookingsLoaded = true
             (bookingRepository.coachBookingProfile() as? ApiResult.Success)?.let { coachBooking = it.data; lastCoachBooking = it.data }

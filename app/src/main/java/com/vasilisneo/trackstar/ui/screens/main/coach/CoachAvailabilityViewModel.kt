@@ -108,17 +108,18 @@ class CoachAvailabilityViewModel(
         }
     }
 
-    // "Cancel this session" — remove just this dated occurrence (booked athletes are notified).
-    fun deleteSlot(id: String) {
+    // "Cancel this session" — remove just this dated occurrence (booked athletes are told, with the
+    // reason when given, and can rebook).
+    fun deleteSlot(id: String, reason: String? = null) {
         // Optimistic removal, then confirm on the server.
         slots = slots.filterNot { it.id == id }
-        viewModelScope.launch { repo.deleteSlot(id) }
+        viewModelScope.launch { repo.deleteSlot(id, reason) }
     }
 
     // "Delete permanently" — remove this occurrence and all future weeks of its recurring series.
-    fun deleteSlotSeries(id: String) {
+    fun deleteSlotSeries(id: String, reason: String? = null) {
         viewModelScope.launch {
-            when (val r = repo.deleteSlotSeries(id)) {
+            when (val r = repo.deleteSlotSeries(id, reason)) {
                 is ApiResult.Success -> fetch() // count of removed slots is server-side; refetch to reflect
                 is ApiResult.Error -> errorMessage = r.message
             }

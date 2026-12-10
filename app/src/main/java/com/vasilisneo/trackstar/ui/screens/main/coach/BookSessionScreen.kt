@@ -120,7 +120,13 @@ fun BookSessionScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (daySlots.isEmpty()) {
+                    viewModel.cancelled.forEach { slot ->
+                        CancelledSessionCard(slot, onRebook = { viewModel.dismissCancelled(slot) }, onDismiss = { viewModel.dismissCancelled(slot) })
+                    }
+                    val closed = viewModel.closureForSelectedDay
+                    if (closed != null) {
+                        BookingClosedNotice(closed)
+                    } else if (daySlots.isEmpty()) {
                         Text(trf("No sessions on %s.", prettyBookDate(viewModel.selectedDate.toString())),
                             fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f), modifier = Modifier.padding(top = 12.dp))
                     } else {
@@ -166,7 +172,14 @@ fun BookSessionScreen(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        if (daySlots.isEmpty()) {
+                        // Sessions the coach cancelled: the reason, Rebook (stays here to pick another), Dismiss.
+                        items(viewModel.cancelled, key = { "cancelled-${it.id}" }) { slot ->
+                            CancelledSessionCard(slot, onRebook = { viewModel.dismissCancelled(slot) }, onDismiss = { viewModel.dismissCancelled(slot) })
+                        }
+                        val closed = viewModel.closureForSelectedDay
+                        if (closed != null) {
+                            item(key = "closed") { BookingClosedNotice(closed) }
+                        } else if (daySlots.isEmpty()) {
                             item {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,

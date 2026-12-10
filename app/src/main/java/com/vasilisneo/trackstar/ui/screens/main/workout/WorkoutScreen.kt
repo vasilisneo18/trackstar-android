@@ -534,6 +534,12 @@ fun WorkoutScreen(
             if (recordingMinimised) item(key = "live-recording") {
                 LiveRecordingCard(recorderSnapshot, onOpen = { recordIndoor = recorderSnapshot.indoor; recordActivityType = recorderSnapshot.type })
             }
+            // A session the coach cancelled: their reason, Rebook (opens booking) or Dismiss.
+            items(viewModel.cancelledBookings, key = { "cancelled-${it.id}" }) { slot ->
+                com.vasilisneo.trackstar.ui.screens.main.coach.CancelledSessionCard(slot,
+                    onRebook = { viewModel.dismissCancelledBooking(slot); onBookSession() },
+                    onDismiss = { viewModel.dismissCancelledBooking(slot) })
+            }
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
             // Coach: the sessions they run on this day (the same strip as the coach tab's Session
             // booking tile); tap for the schedule on that day.

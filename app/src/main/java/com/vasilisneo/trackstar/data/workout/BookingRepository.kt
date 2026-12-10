@@ -35,14 +35,21 @@ open class BookingRepository {
     // Last cached slots, no network — for painting the coach's "coming up" instantly.
     open suspend fun cachedMySlots(): List<SlotResponse>? = cachePeek("mySlots")
 
-    open suspend fun deleteSlot(slotId: String): ApiResult<MessageResponse> =
-        apiCall { api.deleteSlot(slotId) }
+    /** Booked athletes are told, with the reason when there is one. */
+    open suspend fun deleteSlot(slotId: String, reason: String? = null): ApiResult<MessageResponse> =
+        apiCall { api.deleteSlot(slotId, reason?.trim()?.ifEmpty { null }) }
 
     open suspend fun updateSlot(slotId: String, request: CreateSlotRequest): ApiResult<SlotResponse> =
         apiCall { api.updateSlot(slotId, request) }
 
-    open suspend fun deleteSlotSeries(slotId: String): ApiResult<MessageResponse> =
-        apiCall { api.deleteSlotSeries(slotId) }
+    open suspend fun deleteSlotSeries(slotId: String, reason: String? = null): ApiResult<MessageResponse> =
+        apiCall { api.deleteSlotSeries(slotId, reason?.trim()?.ifEmpty { null }) }
+
+    open suspend fun addClosure(request: com.vasilisneo.trackstar.data.api.BookingClosureRequest): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
+        apiCall { api.addClosure(request) }
+
+    open suspend fun removeClosure(closureId: String): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
+        apiCall { api.removeClosure(closureId) }
 
     // Athlete
     open suspend fun availableSlots(): ApiResult<List<SlotResponse>> =
@@ -60,4 +67,10 @@ open class BookingRepository {
 
     open suspend fun cancel(slotId: String): ApiResult<SlotResponse> =
         apiCall { api.cancel(slotId) }
+
+    open suspend fun cancelledBookings(): ApiResult<List<SlotResponse>> =
+        apiCall { api.cancelledBookings() }
+
+    open suspend fun dismissCancelled(slotId: String): ApiResult<MessageResponse> =
+        apiCall { api.dismissCancelled(slotId) }
 }

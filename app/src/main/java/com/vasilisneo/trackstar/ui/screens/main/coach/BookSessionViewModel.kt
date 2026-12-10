@@ -26,6 +26,9 @@ class BookSessionViewModel(
 
     var available by mutableStateOf<List<SlotResponse>>(emptyList())
         private set
+    /** Sessions the coach cancelled while the athlete was booked (with the reason), until dismissed. */
+    var cancelled by mutableStateOf<List<SlotResponse>>(emptyList())
+        private set
     /** Who the client is booking with (business, gym, logo) and their cancellation rule. */
     var coach by mutableStateOf<com.vasilisneo.trackstar.data.api.BookingProfile?>(null)
         private set
@@ -95,7 +98,18 @@ class BookSessionViewModel(
             }
             isLoading = false
             (repo.coachBookingProfile() as? ApiResult.Success)?.data?.let { if (it.offered == true) coach = it }
+            (repo.cancelledBookings() as? ApiResult.Success)?.let { cancelled = it.data }
         }
+    }
+
+    /** The coach is closed on the selected day (holidays…), if so. */
+    val closureForSelectedDay: com.vasilisneo.trackstar.data.api.BookingClosure?
+        get() = coach?.closureOn(selectedDate.toString())
+
+    /** The athlete has seen a cancelled session (dismissed it, or is rebooking). */
+    fun dismissCancelled(slot: SlotResponse) {
+        cancelled = cancelled.filterNot { it.id == slot.id }
+        viewModelScope.launch { repo.dismissCancelled(slot.id) }
     }
 
     fun book(slotId: String) {

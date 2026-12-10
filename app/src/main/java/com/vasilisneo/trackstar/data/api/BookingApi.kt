@@ -7,6 +7,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 // Session booking (/api/coach/slots for coaches, /api/bookings for athletes). See the backend
 // BookingController for the endpoint shapes.
@@ -30,8 +31,9 @@ interface BookingApi {
     @GET("coach/slots")
     suspend fun mySlots(): Response<List<SlotResponse>>
 
+    // Cancel a session; booked athletes are told (with the reason, when given) and can rebook.
     @DELETE("coach/slots/{slotId}")
-    suspend fun deleteSlot(@Path("slotId") slotId: String): Response<MessageResponse>
+    suspend fun deleteSlot(@Path("slotId") slotId: String, @Query("reason") reason: String? = null): Response<MessageResponse>
 
     // Edit time/capacity/title of one slot (reuses the create request shape; repeatWeeks ignored).
     @PUT("coach/slots/{slotId}")
@@ -39,7 +41,14 @@ interface BookingApi {
 
     // Delete this occurrence and all future ones in the same recurring series.
     @DELETE("coach/slots/{slotId}/future")
-    suspend fun deleteSlotSeries(@Path("slotId") slotId: String): Response<MessageResponse>
+    suspend fun deleteSlotSeries(@Path("slotId") slotId: String, @Query("reason") reason: String? = null): Response<MessageResponse>
+
+    // Coach — closed days (holidays…): nobody can book on them; cancelBooked cancels what's booked.
+    @POST("coach/booking-profile/closures")
+    suspend fun addClosure(@Body body: BookingClosureRequest): Response<BookingProfile>
+
+    @DELETE("coach/booking-profile/closures/{closureId}")
+    suspend fun removeClosure(@Path("closureId") closureId: String): Response<BookingProfile>
 
     // Athlete — browse + book the linked coach's slots.
     @GET("bookings/available")
@@ -53,6 +62,13 @@ interface BookingApi {
 
     @DELETE("bookings/{slotId}")
     suspend fun cancel(@Path("slotId") slotId: String): Response<SlotResponse>
+
+    // Sessions the coach cancelled while the athlete was booked, until they rebook or dismiss them.
+    @GET("bookings/cancelled")
+    suspend fun cancelledBookings(): Response<List<SlotResponse>>
+
+    @DELETE("bookings/cancelled/{slotId}")
+    suspend fun dismissCancelled(@Path("slotId") slotId: String): Response<MessageResponse>
 }
 
 data class CreateSlotRequest(
@@ -79,6 +95,10 @@ data class SlotResponse(
     val title: String?,
     val notes: String?,
     val attendees: List<Attendee>?,
+    /** Cancelled by the coach while the athlete was booked (only in bookings/cancelled). */
+    val cancelled: Boolean? = null,
+    /** The coach's reason, when they gave one (or the closed days' label). */
+    val cancelReason: String? = null,
 )
 
 data class Attendee(val athleteId: String?, val name: String?)
@@ -101,13 +121,40 @@ data class BookingProfile(
     val notifyNewSlots: Boolean? = null,
     val notifySpotOpen: Boolean? = null,
     val timeZone: String? = null,
+    /** Days the coach is closed (holidays…) that aren't over yet; nobody can book on them. */
+    val closures: List<BookingClosure>? = null,
+    /** After adding closed days: how many booked sessions were cancelled. */
+    val cancelledCount: Int? = null,
 ) {
+    /** The closure covering this day ("yyyy-MM-dd"), if the coach is closed then. */
+    fun closureOn(date: String): BookingClosure? = closures?.firstOrNull { it.covers(date) }
+
     /** Set up and switched on: clients can book. */
     val isLive: Boolean get() = setUp == true && enabled != false
 
     /** The name clients know the business by. */
     val displayName: String get() = listOfNotNull(businessName, coachName).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
 }
+
+/** Days a coach is closed, e.g. "Christmas holidays" 24 Dec – 2 Jan (both inclusive). iOS: BookingClosure. */
+data class BookingClosure(
+    val id: String,
+    val startDate: String,   // "yyyy-MM-dd"
+    val endDate: String,     // "yyyy-MM-dd"
+    val label: String,
+) {
+    fun covers(date: String): Boolean = startDate <= date && date <= endDate
+
+    /** "Thu 25 Dec" or "Wed 24 Dec – Fri 2 Jan". */
+    val rangeText: String get() {
+        val f = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+        fun fmt(d: String) = runCatching { java.time.LocalDate.parse(d).format(f) }.getOrDefault(d)
+        return if (endDate == startDate) fmt(startDate) else "${fmt(startDate)} – ${fmt(endDate)}"
+    }
+}
+
+/** Closed days to add; cancelBooked also cancels the sessions already booked on them (label = reason). */
+data class BookingClosureRequest(val startDate: String, val endDate: String, val label: String, val cancelBooked: Boolean)
 
 /** A change to the booking setup; only the fields set are sent (Gson omits nulls). setUp = true
  *  finishes the setup and switches booking on; enabled switches it on or off. */

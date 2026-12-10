@@ -125,6 +125,20 @@ object BookingProfileStore {
             is ApiResult.Error -> r.message.ifBlank { tr("Couldn't save. Try again.") }
         }
 
+    /** Adds closed days (cancelling what's booked on them, when asked); returns an error message or null. */
+    suspend fun addClosure(request: com.vasilisneo.trackstar.data.api.BookingClosureRequest): String? =
+        when (val r = repo.addClosure(request)) {
+            is ApiResult.Success -> { _profile.value = r.data; null }
+            is ApiResult.Error -> r.message.ifBlank { tr("Couldn't save. Try again.") }
+        }
+
+    /** Open again on those days; returns an error message or null. */
+    suspend fun removeClosure(id: String): String? =
+        when (val r = repo.removeClosure(id)) {
+            is ApiResult.Success -> { _profile.value = r.data; null }
+            is ApiResult.Error -> r.message.ifBlank { tr("Couldn't save. Try again.") }
+        }
+
     fun reset() { _profile.value = null; _loadFailed.value = false }
 }
 
@@ -448,6 +462,7 @@ fun BookingSettingsScreen(onClose: () -> Unit) {
                     Section("Your business") { BusinessFields(draft) { draft = it } }
                     Section("Booking rules") { RulesFields(draft) { draft = it } }
                     Section("Notify your athletes") { NotifyFields(draft) { draft = it } }
+                    Section("Closed days") { ClosedDaysSection() }
                     error?.let { RawText(it, fontSize = 13.sp, color = Color(0xFFFF6B6B)) }
                 }
             }

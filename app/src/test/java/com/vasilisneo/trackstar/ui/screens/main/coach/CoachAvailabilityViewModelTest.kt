@@ -51,7 +51,7 @@ class CoachAvailabilityViewModelTest {
             }
             return ApiResult.Success(first!!)
         }
-        override suspend fun deleteSlot(slotId: String): ApiResult<MessageResponse> {
+        override suspend fun deleteSlot(slotId: String, reason: String?): ApiResult<MessageResponse> {
             deleted.add(slotId)
             slots.removeAll { it.id == slotId }
             return ApiResult.Success(MessageResponse("ok"))
@@ -65,7 +65,7 @@ class CoachAvailabilityViewModelTest {
             return ApiResult.Success(newSlot)
         }
         val deletedSeries = mutableListOf<String>()
-        override suspend fun deleteSlotSeries(slotId: String): ApiResult<MessageResponse> {
+        override suspend fun deleteSlotSeries(slotId: String, reason: String?): ApiResult<MessageResponse> {
             deletedSeries.add(slotId)
             slots.removeAll { it.id == slotId }
             return ApiResult.Success(MessageResponse("ok"))
