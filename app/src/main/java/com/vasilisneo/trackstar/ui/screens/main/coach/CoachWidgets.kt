@@ -338,7 +338,7 @@ private fun sampleAthlete(first: String, last: String) = ProfileResponse(
 )
 
 private val SampleAttention = listOf(
-    AthleteAttention(sampleAthlete("Maria", "Kyriakou"), missed = 2),
-    AthleteAttention(sampleAthlete("Nikos", "Pavlou"), missed = 1),
-    AthleteAttention(sampleAthlete("Elena", "Savva"), missed = 0),
+    AthleteAttention(sampleAthlete("Emma", "Wilson"), missed = 2),
+    AthleteAttention(sampleAthlete("Lucas", "Martin"), missed = 1),
+    AthleteAttention(sampleAthlete("Sofia", "Rossi"), missed = 0),
 )
