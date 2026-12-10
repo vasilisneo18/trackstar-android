@@ -178,6 +178,18 @@ fun AthletesScreen(
         hiddenRaw = CoachWidget.entries.filter { it in set }.joinToString(",") { it.key }
         prefs.edit().putString("coachHiddenWidgets", hiddenRaw).apply()
     }
+    // A coach who starts out here with no athletes gets no widgets: they add the ones for how they
+    // coach (booking, templates…). Decided once; anyone with athletes keeps the full set.
+    androidx.compose.runtime.LaunchedEffect(newCoach, athletes.isNotEmpty()) {
+        if (prefs.contains("coachHiddenWidgets")) return@LaunchedEffect
+        if (athletes.isNotEmpty()) prefs.edit().putString("coachHiddenWidgets", "").apply()
+        else if (newCoach) {
+            // Already using booking: keep that one.
+            val keep = setOfNotNull(CoachWidget.Booking.takeIf { bookingProfile?.setUp == true })
+            hiddenRaw = CoachWidget.entries.filter { it !in keep }.joinToString(",") { it.key }
+            prefs.edit().putString("coachHiddenWidgets", hiddenRaw).apply()
+        }
+    }
     var rearranging by remember { mutableStateOf(false) }
     var showWidgetGallery by remember { mutableStateOf(false) }
     val drag = remember { com.vasilisneo.trackstar.ui.screens.main.workout.WidgetDragState<CoachWidget>() }
@@ -190,8 +202,8 @@ fun AthletesScreen(
     fun isShown(w: CoachWidget): Boolean = when {
         w in hidden -> false
         rearranging -> true
-        w == CoachWidget.Attention || w == CoachWidget.TeamWeek -> athletes.isNotEmpty() && viewModel.weeklySummaries.isNotEmpty()
-        w == CoachWidget.Tests -> athletes.isNotEmpty()
+        // No athletes yet: sample data (see CoachWidgetSample). With athletes: once their week is in.
+        w == CoachWidget.Attention || w == CoachWidget.TeamWeek -> athletes.isEmpty() || viewModel.weeklySummaries.isNotEmpty()
         else -> true
     }
 
@@ -224,8 +236,8 @@ fun AthletesScreen(
 
     val coachWidgetContent: @Composable (CoachWidget, () -> Unit) -> Unit = { w, openMenu ->
         when (w) {
-            CoachWidget.Templates -> CoachToolTile(tr("Templates"), Icons.Filled.ContentCopy, templatesDetail, onClick = onShowTemplates)
-            CoachWidget.CheckIns -> CoachToolTile(tr("Check-ins"), Icons.Filled.QrCode2, tr("Session code, attendance and gyms"), onClick = onOpenCheckIns)
+            CoachWidget.Templates -> CoachToolTile(tr("Templates"), Icons.Filled.ContentCopy, templatesDetail, onClick = onShowTemplates, onLongPress = openMenu)
+            CoachWidget.CheckIns -> CoachToolTile(tr("Check-ins"), Icons.Filled.QrCode2, tr("Session code, attendance and gyms"), onClick = onOpenCheckIns, onLongPress = openMenu)
             CoachWidget.Booking -> SessionBookingWidget(
                 profile = bookingProfile,
                 loadFailed = bookingLoadFailed,
@@ -238,8 +250,12 @@ fun AthletesScreen(
                 onOpenSettings = { bookingSettings = true },
                 onLongPress = openMenu,
             )
-            CoachWidget.Attention -> NeedsAttentionWidget(items = viewModel.needsAttention, onAthleteClick = onAthleteClick, onShowAll = onSeeAll)
-            CoachWidget.TeamWeek -> TeamWeekWidget(planned = viewModel.teamPlannedByDay, done = viewModel.teamCompletedByDay, today = viewModel.todayIndex)
+            CoachWidget.Attention ->
+                if (athletes.isEmpty()) CoachWidgetSample(w)
+                else NeedsAttentionWidget(items = viewModel.needsAttention, onAthleteClick = onAthleteClick, onShowAll = onSeeAll)
+            CoachWidget.TeamWeek ->
+                if (athletes.isEmpty()) CoachWidgetSample(w)
+                else TeamWeekWidget(planned = viewModel.teamPlannedByDay, done = viewModel.teamCompletedByDay, today = viewModel.todayIndex)
             CoachWidget.Tests -> com.vasilisneo.trackstar.ui.screens.main.tests.TestsWidget(
                 onOpen = { openTest = it.id }, onNew = { showNewTest = true }, onShowAll = { showTests = true })
         }
@@ -396,19 +412,9 @@ fun AthletesScreen(
                         }
                     } else if (athletes.isEmpty()) {
                         item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
-                        item(key = "get-started") {
-                            GetStartedCard(
-                                steps = listOf(
-                                    GetStartedStep(tr("Upgrade to Coach"), null, done = true) {},
-                                    GetStartedStep(tr("Invite your first athlete"), tr("They join your team from a link, QR or email"),
-                                        done = false, onClick = onAddAthlete),
-                                    GetStartedStep(tr("Create a training template"), tr("A week of sessions to give athletes in seconds"),
-                                        done = templatesVm.templates.isNotEmpty(), onClick = onShowTemplates),
-                                    GetStartedStep(tr("Set up session booking"), tr("Optional: let athletes book sessions with you"),
-                                        done = bookingProfile?.setUp == true, onClick = { bookingSetup = true }),
-                                ),
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
+                        // No widgets yet: say what they're for and how to add them.
+                        if (CoachWidget.entries.none(::isShown) && !rearranging) item(key = "add-widgets") {
+                            CoachAddWidgetsCard(onAdd = { showWidgetGallery = true }, modifier = Modifier.padding(horizontal = 16.dp))
                         }
                     } else {
                         item {
@@ -442,11 +448,7 @@ fun AthletesScreen(
                             coachWidgetCell(shown[0], index * 2, Modifier.padding(horizontal = 16.dp))
                         }
                     }
-                    // A new coach: what the team widgets will show, with sample data.
-                    if (newCoach && !rearranging) item(key = "previews") {
-                        CoachWidgetPreviews(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
-                    }
-                    if (hidden.isNotEmpty() && !rearranging) item(key = "add-widget") {
+                    if (hidden.isNotEmpty() && !rearranging && CoachWidget.entries.any(::isShown)) item(key = "add-widget") {
                         Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
                             com.vasilisneo.trackstar.ui.screens.main.workout.AddWidgetButton(onClick = { showWidgetGallery = true })
                         }

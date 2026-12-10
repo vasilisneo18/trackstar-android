@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,12 +70,15 @@ enum class CoachWidget(override val key: String) : com.vasilisneo.trackstar.ui.s
 
 /** A half-width coach tool (Templates, Check-ins): a graphite tile with its icon large and faded in
  *  the corner, its name, and a line about it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+                           onLongPress: () -> Unit = {}) {
     // Framed like Home's Cardio and Activity tiles, at their height — so side by side it's square.
+    // Long-press here too: the tile's own click would otherwise swallow it (no Rearrange / Remove).
     Box(
         modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
-            .clickable(onClick = onClick).padding(10.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress).padding(10.dp)
     ) {
         // The inner panel: a dark gradient with the icon faint in the corner.
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp))
