@@ -4,8 +4,8 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // - Athlete: a session the coach cancelled shows (on Home and Book a session) with the coach's
 //   reason, Rebook and Dismiss, until they do one or the other. A closed day says so instead of
 //   "No sessions".
-// - Coach: closed days (Christmas, holidays…) in Booking settings. Nobody can book on them, and
-//   sessions already booked can be cancelled with the label as the reason.
+// - Coach: closed days (Christmas, holidays…), from the Session booking widget's long-press menu.
+//   Nobody can book on them, and sessions already booked can be cancelled with the label as the reason.
 // iOS: BookingClosures.swift.
 
 import android.app.DatePickerDialog
@@ -150,7 +150,31 @@ fun BookingClosedNotice(closure: BookingClosure, forCoach: Boolean = false, modi
     }
 }
 
-// MARK: - Coach: closed days in Booking settings
+// MARK: - Coach: closed days
+
+/** The coach's closed days, opened from the Session booking widget's long-press menu. iOS: ClosedDaysView. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ClosedDaysSheet(onClose: () -> Unit) {
+    TrackstarBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null, containerColor = com.vasilisneo.trackstar.ui.theme.TrackstarSurface) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 72.dp, bottom = 24.dp)
+                    .padding(horizontal = 20.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("Closed days", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Holidays and days off. Athletes can't book sessions on them.", fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.55f))
+                ClosedDaysSection()
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+                GlassCircleIconButton(onClick = onClose, contentDescription = tr("Close"), icon = Icons.Filled.Close)
+            }
+        }
+    }
+}
 
 /** The coach's upcoming closed days, each removable, and Add closed days. */
 @Composable

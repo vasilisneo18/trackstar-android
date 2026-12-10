@@ -462,7 +462,6 @@ fun BookingSettingsScreen(onClose: () -> Unit) {
                     Section("Your business") { BusinessFields(draft) { draft = it } }
                     Section("Booking rules") { RulesFields(draft) { draft = it } }
                     Section("Notify your athletes") { NotifyFields(draft) { draft = it } }
-                    Section("Closed days") { ClosedDaysSection() }
                     error?.let { RawText(it, fontSize = 13.sp, color = Color(0xFFFF6B6B)) }
                 }
             }

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MeetingRoom
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeCell
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeDragContainer
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeJiggle
@@ -137,6 +138,7 @@ fun AthletesScreen(
     val showAvailability = bookingProfile?.isLive == true
     var bookingSetup by remember { mutableStateOf(false) }
     var bookingSettings by remember { mutableStateOf(false) }
+    var closedDays by remember { mutableStateOf(false) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val collapse by remember {
         derivedStateOf {
@@ -258,6 +260,7 @@ fun AthletesScreen(
             com.vasilisneo.trackstar.ui.components.IosContextMenu(
                 actions = buildList {
                     if (w == CoachWidget.Booking && bookingProfile?.setUp == true) {
+                        add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Closed days", Icons.Filled.MeetingRoom, onClick = { closedDays = true }))
                         add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Booking settings", Icons.Filled.Settings, onClick = { bookingSettings = true }))
                     }
                     add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Rearrange", Icons.Filled.OpenWith, onClick = {
@@ -484,6 +487,7 @@ fun AthletesScreen(
         )
     }
     if (bookingSettings) BookingSettingsScreen(onClose = { bookingSettings = false })
+    if (closedDays) ClosedDaysSheet(onClose = { closedDays = false })
 
     if (showWidgetGallery) {
         com.vasilisneo.trackstar.ui.screens.main.workout.WidgetGallerySheet(
