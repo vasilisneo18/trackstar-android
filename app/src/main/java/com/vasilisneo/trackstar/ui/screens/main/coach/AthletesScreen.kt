@@ -655,9 +655,8 @@ private fun CoachAthletePager(
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) { page ->
             val real = page % realCount
-            // Sat low, so the dots sit right under what's shown rather than by the team card.
             if (hasLead && real == 0) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { leadingComingUp!!() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { leadingComingUp!!() }
             } else {
                 val athlete = athletes[real - leadCount]
                 AthletePagerPage(athlete, athlete.id?.let { summaries[it] })
@@ -665,6 +664,7 @@ private fun CoachAthletePager(
         }
         Spacer(Modifier.height(14.dp))
         val current = pagerState.currentPage % realCount
+        // Lifted off the bottom, so the dots sit nearer the page than the team card.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 30.dp)) {
             repeat(realCount) { i ->
                 val selected = i == current
@@ -684,7 +684,7 @@ private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySum
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(color.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
             Text(athlete.athleteInitials, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = color)
