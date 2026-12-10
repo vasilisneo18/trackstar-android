@@ -332,14 +332,22 @@ private fun AthleteSlotCard(slot: SlotResponse, busy: Boolean, past: Boolean = f
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill).padding(16.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(slot.title?.takeIf { it.isNotBlank() } ?: "Session", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            androidx.compose.material3.Text(slot.title?.takeIf { it.isNotBlank() } ?: tr("Session"), fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = if (slot.isCancelled) 0.5f else 1f),
+                textDecoration = if (slot.isCancelled) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+            if (slot.isCancelled) slot.cancelReason?.takeIf { it.isNotBlank() }?.let {
+                androidx.compose.material3.Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(top = 2.dp))
+            }
             slot.coachName?.takeIf { it.isNotBlank() }?.let { Text(trf("with %s", it), fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(top = 2.dp)) }
-            if (!past && slot.capacity > 1) {
+            if (!past && !slot.isCancelled && slot.capacity > 1) {
                 Text(if (slot.remaining == 1) tr("1 spot left") else trf("%s spots left", slot.remaining), fontSize = 12.sp, color = TrackstarAccent, modifier = Modifier.padding(top = 4.dp))
             }
         }
         Spacer(Modifier.size(12.dp))
         when {
+            slot.isCancelled -> Text("Cancelled", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B61),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFFF6B61).copy(alpha = 0.15f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp))
             busy -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
             // A passed slot can't be booked or withdrawn from — just show its state.
             past -> Text(if (slot.bookedByMe) "Booked" else "Passed", color = Color.White.copy(alpha = 0.4f), fontWeight = FontWeight.SemiBold)

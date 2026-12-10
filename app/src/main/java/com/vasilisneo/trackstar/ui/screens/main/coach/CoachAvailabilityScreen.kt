@@ -161,7 +161,7 @@ fun CoachAvailabilityScreen(
                             CoachSessionRow(
                                 slot = slot,
                                 onEdit = { editing = slot },
-                                onCancel = { cancelling = slot },
+                                onCancel = { if (slot.isCancelled) viewModel.removeCancelled(slot.id) else cancelling = slot },
                                 onDeletePermanently = { deletingSeries = slot },
                             )
                         }
@@ -216,7 +216,7 @@ fun CoachAvailabilityScreen(
                             CoachSessionRow(
                                 slot = slot,
                                 onEdit = { editing = slot },
-                                onCancel = { cancelling = slot },
+                                onCancel = { if (slot.isCancelled) viewModel.removeCancelled(slot.id) else cancelling = slot },
                                 onDeletePermanently = { deletingSeries = slot },
                             )
                         }
@@ -288,7 +288,7 @@ fun CoachAvailabilityScreen(
             title = prettyDate(viewModel.selectedDate.toString()),
             slots = slots,
             onEdit = { showDaySheet = false; editing = it },
-            onCancel = { showDaySheet = false; cancelling = it },
+            onCancel = { showDaySheet = false; if (it.isCancelled) viewModel.removeCancelled(it.id) else cancelling = it },
             onDeletePermanently = { showDaySheet = false; deletingSeries = it },
             onDismiss = { showDaySheet = false },
         )
@@ -306,7 +306,7 @@ private fun CoachSessionRow(slot: SlotResponse, onEdit: () -> Unit, onCancel: ()
             color = Color.White.copy(alpha = 0.55f),
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
-        CoachSlotCard(
+        if (slot.isCancelled) CancelledCoachSlotCard(slot, onRemove = onCancel) else CoachSlotCard(
             title = slot.title,
             booked = slot.bookedByCount(),
             capacity = slot.capacity,
@@ -403,6 +403,37 @@ private fun ConfirmDialog(title: String, message: String, confirmText: String, a
 }
 
 private fun SlotResponse.bookedByCount(): Int = capacity - remaining
+
+/** Cancelled: kept on the schedule, faded, with the reason; its menu takes it off. iOS: CoachSlotCard.cancelledBody. */
+@Composable
+private fun CancelledCoachSlotCard(slot: SlotResponse, onRemove: () -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val red = Color(0xFFFF6B61)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.03f)).padding(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.Text(slot.title?.takeIf { it.isNotBlank() } ?: tr("Session"), fontSize = 19.sp,
+                fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f),
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+            Text("Cancelled", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = red,
+                modifier = Modifier.clip(CircleShape).background(red.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp))
+            slot.cancelReason?.takeIf { it.isNotBlank() }?.let {
+                androidx.compose.material3.Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Box {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Session options", tint = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(24.dp).clip(CircleShape).clickable { menuOpen = true })
+            com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Remove from schedule", Icons.Filled.DeleteOutline, destructive = true) {
+                    menuOpen = false; onRemove()
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun CoachSlotCard(

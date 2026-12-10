@@ -60,13 +60,17 @@ class BookSessionViewModel(
     }
 
     // Slots on the selected day, earliest start first (past ones sink to the top as they're earliest).
+    // A cancelled one the athlete was booked on shows as their own card instead.
     val slotsForSelectedDay: List<SlotResponse>
-        get() = available.filter { it.date == selectedDate.toString() }.sortedBy { it.startTime }
+        get() {
+            val mine = cancelled.map { it.id }.toSet()
+            return available.filter { it.date == selectedDate.toString() && it.id !in mine }.sortedBy { it.startTime }
+        }
 
     // Does the given weekday (in the current week) have any slots? Drives the day-tab dot.
     fun hasSlots(day: DayOfWeek): Boolean {
         val date = weekStart.plusDays((day.value - DayOfWeek.MONDAY.value).toLong()).toString()
-        return available.any { it.date == date }
+        return available.any { it.date == date && !it.isCancelled }
     }
 
     fun goToDay(date: LocalDate) { selectedDay = date.dayOfWeek }
@@ -80,7 +84,7 @@ class BookSessionViewModel(
         selectedDay = date.dayOfWeek
     }
 
-    fun sessionCountOn(date: LocalDate): Int = available.count { it.date == date.toString() }
+    fun sessionCountOn(date: LocalDate): Int = available.count { it.date == date.toString() && !it.isCancelled }
 
     val myBookings: List<SlotResponse>
         get() = available.filter { it.bookedByMe }
@@ -92,7 +96,8 @@ class BookSessionViewModel(
             // Paint cached slots first so the week renders instantly, then refresh from the network.
             if (available.isEmpty()) repo.cachedAvailableSlots()?.let { available = it }
             isLoading = available.isEmpty()
-            when (val r = repo.availableSlots()) {
+            // Cancelled ones too, so their day says so.
+            when (val r = repo.availableSlots(includeCancelled = true)) {
                 is ApiResult.Success -> available = r.data
                 is ApiResult.Error -> errorMessage = r.message
             }

@@ -29,8 +29,11 @@ open class BookingRepository {
     open suspend fun createSlot(request: CreateSlotRequest): ApiResult<SlotResponse> =
         apiCall { api.createSlot(request) }
 
-    open suspend fun mySlots(): ApiResult<List<SlotResponse>> =
-        cachedRead("mySlots") { apiCall { api.mySlots() } }
+    /** includeCancelled (the schedule) also returns cancelled sessions; cached apart, so Home's
+     *  instant paint never shows one. */
+    open suspend fun mySlots(includeCancelled: Boolean = false): ApiResult<List<SlotResponse>> =
+        if (includeCancelled) cachedRead("mySlotsAll") { apiCall { api.mySlots(true) } }
+        else cachedRead("mySlots") { apiCall { api.mySlots() } }
 
     // Last cached slots, no network — for painting the coach's "coming up" instantly.
     open suspend fun cachedMySlots(): List<SlotResponse>? = cachePeek("mySlots")
@@ -52,8 +55,9 @@ open class BookingRepository {
         apiCall { api.removeClosure(closureId) }
 
     // Athlete
-    open suspend fun availableSlots(): ApiResult<List<SlotResponse>> =
-        cachedRead("availableSlots") { apiCall { api.availableSlots() } }
+    open suspend fun availableSlots(includeCancelled: Boolean = false): ApiResult<List<SlotResponse>> =
+        if (includeCancelled) cachedRead("availableSlotsAll") { apiCall { api.availableSlots(true) } }
+        else cachedRead("availableSlots") { apiCall { api.availableSlots() } }
 
     open suspend fun cachedAvailableSlots(): List<SlotResponse>? = cachePeek("availableSlots")
 

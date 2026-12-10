@@ -29,7 +29,8 @@ interface BookingApi {
     suspend fun createSlot(@Body body: CreateSlotRequest): Response<SlotResponse>
 
     @GET("coach/slots")
-    suspend fun mySlots(): Response<List<SlotResponse>>
+    // includeCancelled also returns the ones the coach cancelled (marked, with the reason).
+    suspend fun mySlots(@Query("includeCancelled") includeCancelled: Boolean? = null): Response<List<SlotResponse>>
 
     // Cancel a session; booked athletes are told (with the reason, when given) and can rebook.
     @DELETE("coach/slots/{slotId}")
@@ -52,7 +53,7 @@ interface BookingApi {
 
     // Athlete — browse + book the linked coach's slots.
     @GET("bookings/available")
-    suspend fun availableSlots(): Response<List<SlotResponse>>
+    suspend fun availableSlots(@Query("includeCancelled") includeCancelled: Boolean? = null): Response<List<SlotResponse>>
 
     @GET("bookings")
     suspend fun myBookings(): Response<List<SlotResponse>>
@@ -95,11 +96,13 @@ data class SlotResponse(
     val title: String?,
     val notes: String?,
     val attendees: List<Attendee>?,
-    /** Cancelled by the coach while the athlete was booked (only in bookings/cancelled). */
+    /** Cancelled by the coach (only when cancelled ones were asked for). */
     val cancelled: Boolean? = null,
     /** The coach's reason, when they gave one (or the closed days' label). */
     val cancelReason: String? = null,
-)
+) {
+    val isCancelled: Boolean get() = cancelled == true
+}
 
 data class Attendee(val athleteId: String?, val name: String?)
 

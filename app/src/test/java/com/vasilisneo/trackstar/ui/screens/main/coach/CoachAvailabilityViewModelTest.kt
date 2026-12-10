@@ -38,7 +38,7 @@ class CoachAvailabilityViewModelTest {
         val slots = initial.toMutableList()
         val created = mutableListOf<CreateSlotRequest>()
         val deleted = mutableListOf<String>()
-        override suspend fun mySlots() = ApiResult.Success(slots.toList())
+        override suspend fun mySlots(includeCancelled: Boolean) = ApiResult.Success(slots.toList())
         override suspend fun createSlot(request: CreateSlotRequest): ApiResult<SlotResponse> {
             created.add(request)
             // Mirror the backend: repeatWeeks creates one slot per week from the base date.

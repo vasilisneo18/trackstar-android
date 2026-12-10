@@ -35,7 +35,7 @@ class BookSessionViewModelTest {
         val booked = mutableListOf<String>()
         val cancelled = mutableListOf<String>()
         var bookError: String? = null
-        override suspend fun availableSlots() = ApiResult.Success(available.toList())
+        override suspend fun availableSlots(includeCancelled: Boolean) = ApiResult.Success(available.toList())
         override suspend fun book(slotId: String): ApiResult<SlotResponse> {
             bookError?.let { return ApiResult.Error(it) }
             booked.add(slotId)

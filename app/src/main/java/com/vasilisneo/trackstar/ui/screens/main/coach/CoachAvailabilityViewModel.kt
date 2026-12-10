@@ -52,7 +52,7 @@ class CoachAvailabilityViewModel(
     // Does the given weekday (in the current week) have any slots? Drives the day-tab dot.
     fun hasSlots(day: DayOfWeek): Boolean {
         val date = weekStart.plusDays((day.value - DayOfWeek.MONDAY.value).toLong()).toString()
-        return slots.any { it.date == date }
+        return slots.any { it.date == date && !it.isCancelled }
     }
 
     fun goToDay(date: LocalDate) { selectedDay = date.dayOfWeek }
@@ -67,7 +67,7 @@ class CoachAvailabilityViewModel(
         selectedDay = date.dayOfWeek
     }
 
-    fun sessionCountOn(date: LocalDate): Int = slots.count { it.date == date.toString() }
+    fun sessionCountOn(date: LocalDate): Int = slots.count { it.date == date.toString() && !it.isCancelled }
 
     init { fetch() }
 
@@ -76,7 +76,8 @@ class CoachAvailabilityViewModel(
             // Paint cached slots first so the schedule renders instantly, then refresh from the network.
             if (slots.isEmpty()) repo.cachedMySlots()?.let { slots = it }
             isLoading = slots.isEmpty()
-            when (val r = repo.mySlots()) {
+            // Cancelled ones too: they stay on the schedule, marked, with the reason.
+            when (val r = repo.mySlots(includeCancelled = true)) {
                 is ApiResult.Success -> slots = r.data
                 is ApiResult.Error -> errorMessage = r.message
             }
@@ -111,9 +112,15 @@ class CoachAvailabilityViewModel(
     // "Cancel this session" — remove just this dated occurrence (booked athletes are told, with the
     // reason when given, and can rebook).
     fun deleteSlot(id: String, reason: String? = null) {
-        // Optimistic removal, then confirm on the server.
+        // It stays on the schedule, marked cancelled; then confirm on the server.
+        slots = slots.map { if (it.id == id) it.copy(cancelled = true, cancelReason = reason?.trim()?.ifEmpty { null }) else it }
+        viewModelScope.launch { repo.deleteSlot(id, reason); fetch() }
+    }
+
+    /** Takes a cancelled session off the schedule for good. */
+    fun removeCancelled(id: String) {
         slots = slots.filterNot { it.id == id }
-        viewModelScope.launch { repo.deleteSlot(id, reason) }
+        viewModelScope.launch { repo.deleteSlot(id) }
     }
 
     // "Delete permanently" — remove this occurrence and all future weeks of its recurring series.
