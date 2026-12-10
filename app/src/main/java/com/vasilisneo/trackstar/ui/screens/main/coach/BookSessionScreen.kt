@@ -121,7 +121,7 @@ fun BookSessionScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    viewModel.cancelled.forEach { slot ->
+                    viewModel.cancelled.filter { it.date == viewModel.selectedDate.toString() }.forEach { slot ->
                         CancelledSessionCard(slot, onRebook = { viewModel.dismissCancelled(slot) }, onDismiss = { viewModel.dismissCancelled(slot) })
                     }
                     val closed = viewModel.closureForSelectedDay
@@ -173,8 +173,8 @@ fun BookSessionScreen(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        // Sessions the coach cancelled: the reason, Rebook (stays here to pick another), Dismiss.
-                        items(viewModel.cancelled, key = { "cancelled-${it.id}" }) { slot ->
+                        // Sessions the coach cancelled, on their own day: the reason, Rebook (stays here to pick another), Dismiss.
+                        items(viewModel.cancelled.filter { it.date == viewModel.selectedDate.toString() }, key = { "cancelled-${it.id}" }) { slot ->
                             CancelledSessionCard(slot, onRebook = { viewModel.dismissCancelled(slot) }, onDismiss = { viewModel.dismissCancelled(slot) })
                         }
                         val closed = viewModel.closureForSelectedDay
