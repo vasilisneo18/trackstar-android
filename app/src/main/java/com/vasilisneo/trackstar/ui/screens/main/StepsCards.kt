@@ -91,7 +91,8 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
             steps = hourly.sum(); weekTotal = 41_280; loaded = true
             return@LaunchedEffect
         }
-        if (!health.isAvailable) return@LaunchedEffect
+        // No Health Connect (or it needs an update): show the hint, not an empty card.
+        if (!health.isAvailable) { loaded = true; return@LaunchedEffect }
         when {
             health.hasStepsPermission() -> granted = true
             preview -> loaded = true
@@ -115,8 +116,6 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
             weekTotal = health.weeklySteps(weekStart).sum()
         }
     }
-
-    if (!health.isAvailable && !sample) return
 
     if (preview && loaded && weekTotal == 0) { StepsIntro(date, modifier); return }
     // On Home, no steps all week usually means Health Connect access is off.
@@ -149,7 +148,7 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
         }
         Spacer(Modifier.width(16.dp))
         if (noSteps) {
-            StepsHealthHint(granted, Modifier.weight(1f).height(104.dp))
+            StepsHealthHint(granted, Modifier.weight(1f).height(104.dp), available = health.isAvailable)
         } else CumulativeStepsChart(
             hourly = hourly, axisMax = axisMax, ticks = ticks, nowHour = nowHour, accent = accent,
             modifier = Modifier.weight(1f).height(104.dp)
@@ -185,26 +184,34 @@ private fun StepsIntro(date: LocalDate, modifier: Modifier) {
 /** "No steps yet?" — steps come from Health Connect; once access has been refused, a button to
  *  check it there. Mirrors iOS StepsHealthHint. */
 @Composable
-private fun StepsHealthHint(granted: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
+private fun StepsHealthHint(granted: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, available: Boolean = true) {
     val context = LocalContext.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (compact) "No steps yet? They come from Health Connect."
-             else "No steps yet? Steps come from Health Connect. Check Trackstar can read them.",
+        Text(when {
+                !available && compact -> "Steps come from Health Connect."
+                !available -> "Steps come from Health Connect. Install or update it to see them here."
+                compact -> "No steps yet? They come from Health Connect."
+                else -> "No steps yet? Steps come from Health Connect. Check Trackstar can read them."
+             },
             fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
         if (!granted) Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
                 .clickable {
                     runCatching {
-                        context.startActivity(android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(
+                            if (available) android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+                            // Not installed / needs an update: its Play Store page.
+                            else android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata"))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Icon(Icons.Filled.Favorite, null, tint = Color.White, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(5.dp))
-            Text("Check access", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(if (available) "Check access" else "Get Health Connect", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
     }
 }
@@ -416,7 +423,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
             Text("Steps", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Spacer(Modifier.weight(1f))
-        if (loaded && week.all { it == 0 }) { StepsHealthHint(granted, compact = true); return@Column }
+        if (loaded && week.all { it == 0 }) { StepsHealthHint(granted, compact = true, available = health.isAvailable); return@Column }
         Text("%,d".format(steps), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         Text(com.vasilisneo.trackstar.ui.i18n.trf("%s this week", "%,d".format(week.sum())), fontSize = 11.sp,
             fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)

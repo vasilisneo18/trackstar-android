@@ -333,8 +333,7 @@ fun WorkoutScreen(
     fun isShown(w: HomeWidget): Boolean = when (w) {
         HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast ||
             (pastSteps == 0 && dayActivities.isEmpty() && testsDoneOnDay.isEmpty()))
-        // Without Health Connect the card draws nothing, and an empty cell still takes a gap.
-        HomeWidget.Steps -> showStepsWidget.value && health.isAvailable && (!isPast || (pastSteps ?: 0) > 0)
+        HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
         // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
         HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
