@@ -813,7 +813,7 @@ class MainActivity : ComponentActivity() {
     // A community invite link (join sheet) or a tapped community notification (opens the post, the
     // community, someone's profile or My page in the Community tab). Logged-in users only.
     private fun handleCommunityIntent(intent: android.content.Intent?) {
-        if (!TokenStore(this).isLoggedIn) return
+        if (!TokenStore(this).isLoggedIn || !com.vasilisneo.trackstar.data.community.CommunitySwitch.enabled.value) return
         val store = com.vasilisneo.trackstar.data.community.CommunityStore
         intent?.data?.toString()?.let(store::token)?.let { store.pendingInvite.value = it; return }
         if (intent?.getStringExtra("type") != "community") return

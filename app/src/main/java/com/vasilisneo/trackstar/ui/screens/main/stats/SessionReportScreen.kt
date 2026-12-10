@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
     val duration = session.durationSeconds ?: session.sessionData?.durationSeconds ?: 0
     // My own workouts (History) can be posted to a community; a coach viewing an athlete's can't.
     val shareable = remember(session) { if (onDelete != null) com.vasilisneo.trackstar.ui.screens.main.community.shareableWorkout(session) else null }
+    val communityOn by com.vasilisneo.trackstar.data.community.CommunitySwitch.enabled.collectAsState()
     var posting by remember { mutableStateOf(false) }
     val communityGate = remember { com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesGate() }
 
@@ -108,7 +110,7 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
                 ReportStatCard("Exercises", "${exercises.size}", Modifier.weight(1f))
             }
 
-            if (shareable != null) {
+            if (shareable != null && communityOn) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill)
                         .clickable { communityGate.require { posting = true } }.padding(vertical = 15.dp)) {

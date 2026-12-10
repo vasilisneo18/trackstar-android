@@ -992,6 +992,7 @@ fun ActivityDetailContent(
     var preparingShare by remember { mutableStateOf(false) }
     // Share → post it to a community, or the image.
     var shareChoice by remember { mutableStateOf(false) }
+    val communityOn by com.vasilisneo.trackstar.data.community.CommunitySwitch.enabled.collectAsState()
     var posting by remember { mutableStateOf(false) }
     val communityGate = remember { com.vasilisneo.trackstar.ui.screens.main.community.GuidelinesGate() }
     // Steps from Health Connect during a run / walk / hike (null until loaded, or when there are none).
@@ -1196,7 +1197,7 @@ fun ActivityDetailContent(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(18.dp))
                     }
                 }
-                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                if (justFinished && !promptClosed && communityOn) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
                 if (shown.splits.orEmpty().isNotEmpty()) item { SplitsSection(shown) }
             } else if (slopes != null) {
@@ -1210,7 +1211,7 @@ fun ActivityDetailContent(
                         Triple(ActivityFormat.duration(slopes.liftSeconds), null, "On lifts"),
                     ))
                 }
-                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                if (justFinished && !promptClosed && communityOn) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
                 if (slopes.runs.isNotEmpty()) item { SlopeRunsSection(shown, runPistes, convention) }
             } else if (shown.activityType == ActivityType.Hike) {
@@ -1226,7 +1227,7 @@ fun ActivityDetailContent(
                         addAll(stepTiles(steps, shown.movingSeconds))
                     })
                 }
-                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                if (justFinished && !promptClosed && communityOn) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
                 shown.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
                     item { ElevationProfileCard(profile, shown.elevationGainMeters, shown.elevationLossMeters) }
@@ -1242,7 +1243,7 @@ fun ActivityDetailContent(
                         Triple("${shown.elevationGainMeters.toInt()}", "m", "Elevation gain"),
                     ) + stepTiles(steps, shown.movingSeconds))
                 }
-                if (justFinished && !promptClosed) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
+                if (justFinished && !promptClosed && communityOn) item { FinishPrompt(onShare = { promptClosed = true; communityGate.require { posting = true } },
                     onClose = { promptClosed = true }) }
                 shown.elevationProfile?.takeIf { it.size >= 2 }?.let { profile ->
                     item { ElevationProfileCard(profile, shown.elevationGainMeters, shown.elevationLossMeters) }
@@ -1267,7 +1268,8 @@ fun ActivityDetailContent(
             // One Share button: post it to a community, or share the picture. The icon swaps for a
             // loading circle while the image is drawn.
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
-                .clickable { shareChoice = true },
+                // Community off: straight to the picture.
+                .clickable { if (communityOn) shareChoice = true else share() },
                 contentAlignment = Alignment.Center) {
                 if (preparingShare) com.vasilisneo.trackstar.ui.components.LoadingCircle(Color.White, size = 18.dp)
                 else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))

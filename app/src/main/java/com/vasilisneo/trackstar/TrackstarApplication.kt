@@ -36,6 +36,7 @@ class TrackstarApplication : Application() {
         com.vasilisneo.trackstar.data.workout.WorkoutSounds.init(this)
         com.vasilisneo.trackstar.data.activity.ActivityStore.init(this)
         com.vasilisneo.trackstar.data.community.CommunityStore.init(this)
+        com.vasilisneo.trackstar.data.community.CommunitySwitch.init(this)
         com.vasilisneo.trackstar.data.weight.WeightStore.init(this)
         com.vasilisneo.trackstar.data.local.DraftStore.init(this)
         com.vasilisneo.trackstar.data.activity.PisteMapStore.init(this)

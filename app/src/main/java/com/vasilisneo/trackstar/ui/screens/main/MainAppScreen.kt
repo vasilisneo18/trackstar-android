@@ -132,7 +132,25 @@ fun MainAppScreen(
     // currentPlan makes the tab appear/disappear reactively the moment the plan changes.
     val plan by com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.collectAsState()
     val isCoach = com.vasilisneo.trackstar.data.billing.FeatureGate.canCoach(plan)
-    val visibleTabs = remember(isCoach) { MainTabs.filter { it.route != "myteam" || isCoach } }
+    // Community only while its remote switch is on (refreshed on open and on every return).
+    val communityOn by com.vasilisneo.trackstar.data.community.CommunitySwitch.enabled.collectAsState()
+    val switchScope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val job = switchScope.launch { com.vasilisneo.trackstar.data.community.CommunitySwitch.refresh() }
+        onPauseOrDispose { job.cancel() }
+    }
+    // Switched off while on the Community tab: back to Home.
+    androidx.compose.runtime.LaunchedEffect(communityOn) {
+        if (!communityOn && tabNavController.currentDestination?.route == "community") {
+            tabNavController.navigate("workout") {
+                popUpTo(tabNavController.graph.startDestinationId)
+                launchSingleTop = true
+            }
+        }
+    }
+    val visibleTabs = remember(isCoach, communityOn) {
+        MainTabs.filter { (it.route != "myteam" || isCoach) && (it.route != "community" || communityOn) }
+    }
 
     // Session-booking visibility is coach-driven (server setting). A coach's own bookingEnabled gates
     // their Availability entry; an athlete's coachBookingEnabled (their linked coach's flag) gates the
@@ -192,7 +210,7 @@ fun MainAppScreen(
     // A tapped community push or link: show the Community tab, which opens what it points at.
     val communityRoute by com.vasilisneo.trackstar.data.community.CommunityStore.pendingRoute.collectAsState()
     androidx.compose.runtime.LaunchedEffect(communityRoute) {
-        if (communityRoute != null && tabNavController.currentDestination?.route != "community") {
+        if (communityRoute != null && communityOn && tabNavController.currentDestination?.route != "community") {
             tabNavController.navigate("community") {
                 popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
