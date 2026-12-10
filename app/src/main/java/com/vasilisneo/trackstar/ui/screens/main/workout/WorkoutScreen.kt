@@ -567,22 +567,6 @@ fun WorkoutScreen(
                     }
                 }
             }
-            // Booked coaching sessions for the selected day (above the widgets, like iOS).
-            val booked = viewModel.bookingsForCurrentDay
-            // They're on the Book card when it's on Home at full width, so no card of their own.
-            // Half width there's no room, so they keep it.
-            val bookCardShowsBookings = isShown(HomeWidget.Book) &&
-                layout.rows.firstOrNull { HomeWidget.Book in it }?.filter(::isShown) == listOf(HomeWidget.Book)
-            // Not on a past day: the Book card isn't there, and a session that's over needs no card.
-            if (!isPast && booked.isNotEmpty() && !bookCardShowsBookings) {
-                item {
-                    Text(
-                        (if (selectedDate == today) "Today's booked session" else "Booked session") + if (booked.size == 1) "" else "s",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f)
-                    )
-                }
-                items(booked, key = { "booked-${it.id}" }) { BookedSessionCard(it, loading = !viewModel.bookingsLoaded) }
-            }
             // Tests logged on this day: what I did, and how it compares with last time.
             if (testsDoneOnDay.isNotEmpty()) item(key = "tests-done") {
                 com.vasilisneo.trackstar.ui.screens.main.tests.MyTestResultsDayCard(testsDoneOnDay, onOpen = { openMyTest = it.id to false })
@@ -1223,37 +1207,6 @@ private fun NoDataForDay() {
         Spacer(Modifier.height(10.dp))
         Text("No data for this day", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
         Text("Nothing was logged on this day.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
-    }
-}
-
-// Ports iOS's bookedSessionCard: a coaching session the athlete has already booked on this day —
-// accent-tinted with a border so it stands out from the workout cards.
-@Composable
-private fun BookedSessionCard(slot: com.vasilisneo.trackstar.data.api.SlotResponse, detail: String? = null, loading: Boolean = false) {
-    val accent = TrackstarAccent
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(accent.copy(alpha = 0.12f))
-            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
-            .loadingShimmer(loading)
-            .padding(16.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(46.dp).background(accent.copy(alpha = 0.15f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.EventAvailable, null, tint = accent, modifier = Modifier.size(18.dp)) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-            Text(
-                slot.title?.takeIf { it.isNotBlank() } ?: "Coaching session",
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1
-            )
-            Text(
-                detail ?: "${slot.startTime}–${slot.endTime}${slot.coachName?.let { " · $it" } ?: ""}",
-                fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1
-            )
-        }
     }
 }
 
