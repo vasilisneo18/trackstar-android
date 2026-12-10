@@ -860,7 +860,7 @@ fun WorkoutScreen(
                 "diet" -> com.vasilisneo.trackstar.ui.screens.main.diet.DietHomeCard(onOpen = {}, date = selectedDate, preview = true)
                 "weight" -> com.vasilisneo.trackstar.ui.screens.main.weight.WeightCard(onOpen = {}, onLog = {}, preview = true)
                 "cardio" -> com.vasilisneo.trackstar.ui.screens.main.activity.CardioHomeCard(date = selectedDate, onRecord = {}, preview = true)
-                "book" -> BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded)
+                "book" -> BookSessionDashboardCard(viewModel.nextAvailableSlots, loading = !viewModel.bookingsLoaded, coach = viewModel.coachBooking)
             }
         }
         LaunchedEffect(hidden.isEmpty()) { if (hidden.isEmpty()) showWidgetGallery = false }
