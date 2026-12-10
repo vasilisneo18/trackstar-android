@@ -75,6 +75,8 @@ data class PendingBookingTap(
     val time: String?,
     val sessionTitle: String?,
     val person: String?,
+    /** The coach's reason, on a cancelled session. */
+    val reason: String? = null,
 )
 
 // A first-time Google/Apple sign-in, staged to seed the onboarding flow with the prefilled name.
@@ -753,7 +755,8 @@ class MainActivity : ComponentActivity() {
                     pendingBooking.value?.let { tap ->
                         when (tap.kind) {
                             "cancelled" -> CancelledSessionDialog(tap) { pendingBooking.value = null }
-                            "spot_open", "updated", "new_slots" -> androidx.compose.runtime.LaunchedEffect(tap) {
+                            // restored: their session is back on (booked again, or free to book again).
+                            "spot_open", "updated", "new_slots", "restored", "restored_open" -> androidx.compose.runtime.LaunchedEffect(tap) {
                                 navController.navigate("book_session"); pendingBooking.value = null
                             }
                             "booked", "withdrawn" -> androidx.compose.runtime.LaunchedEffect(tap) {
@@ -794,6 +797,7 @@ class MainActivity : ComponentActivity() {
             time = intent.getStringExtra("time"),
             sessionTitle = intent.getStringExtra("sessionTitle"),
             person = intent.getStringExtra("person"),
+            reason = intent.getStringExtra("reason"),
         )
     }
 
@@ -876,6 +880,7 @@ private fun CancelledSessionDialog(tap: PendingBookingTap, onDismiss: () -> Unit
         tap.sessionTitle?.takeIf { it.isNotBlank() }?.let { append("\"").append(it).append("\"\n") }
         if (whenText.isNotBlank()) append(whenText)
         tap.person?.takeIf { it.isNotBlank() }?.let { append("\nwith ").append(it) }
+        tap.reason?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
     }.ifBlank { "Your session has been cancelled." }
 
     androidx.compose.material3.AlertDialog(
