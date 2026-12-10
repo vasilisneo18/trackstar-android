@@ -565,7 +565,8 @@ fun WorkoutScreen(
             // Half width there's no room, so they keep it.
             val bookCardShowsBookings = isShown(HomeWidget.Book) &&
                 layout.rows.firstOrNull { HomeWidget.Book in it }?.filter(::isShown) == listOf(HomeWidget.Book)
-            if (booked.isNotEmpty() && !bookCardShowsBookings) {
+            // Not on a past day: the Book card isn't there, and a session that's over needs no card.
+            if (!isPast && booked.isNotEmpty() && !bookCardShowsBookings) {
                 item {
                     Text(
                         (if (selectedDate == today) "Today's booked session" else "Booked session") + if (booked.size == 1) "" else "s",
