@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -292,5 +293,68 @@ private fun CoachWidgetHeader(title: String, icon: ImageVector, trailing: String
                 modifier = Modifier.clip(CircleShape).background(Warning.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 1.dp),
             )
         }
+    }
+}
+
+// Before there are athletes: the widgets' shape with grey placeholders (like a loading skeleton,
+// but still), fading out row by row — what fills in, without made-up names or numbers.
+private val Placeholder = Color.White.copy(alpha = 0.08f)
+
+@Composable
+private fun PlaceholderBar(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp = 10.dp) {
+    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(height / 2)).background(Placeholder))
+}
+
+@Composable
+internal fun NeedsAttentionPlaceholder(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill).padding(bottom = 8.dp)) {
+        CoachWidgetHeader("Needs attention", Icons.Filled.ErrorOutline, trailing = null,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp))
+        listOf(1f to 130.dp, 0.6f to 104.dp, 0.3f to 118.dp).forEach { (fade, w) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().alpha(fade).padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Placeholder))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    PlaceholderBar(w, 12.dp)
+                    PlaceholderBar(w * 0.6f, 9.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TeamWeekPlaceholder(modifier: Modifier = Modifier) {
+    val today = java.time.LocalDate.now().dayOfWeek.value - 1
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill).padding(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CoachWidgetHeader("Team this week", Icons.Filled.Groups, trailing = null)
+            Text("Sessions your athletes have done, out of those planned", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Canvas(Modifier.size(78.dp)) {
+                val w = 8.dp.toPx()
+                drawArc(Placeholder, 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
+            }
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f)) {
+                listOf(0.6f, 0.45f, 0.8f, 0.55f, 0.4f, 0.25f, 0.15f).forEachIndexed { d, h ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.width(12.dp).height(BarHeight), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().height(BarHeight * h).clip(RoundedCornerShape(3.dp)).background(Placeholder))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(DayLetters[d], fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = if (d == today) 0.6f else 0.3f), modifier = Modifier.padding(vertical = 1.dp))
+                    }
+                }
+            }
+        }
+        Box(Modifier.alpha(0.6f)) { PlaceholderBar(180.dp, 11.dp) }
     }
 }
