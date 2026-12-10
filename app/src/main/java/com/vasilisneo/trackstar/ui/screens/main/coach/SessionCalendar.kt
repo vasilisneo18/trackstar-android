@@ -46,6 +46,8 @@ internal fun MonthCalendar(
     sessionCount: (LocalDate) -> Int,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    /** Days the coach is closed (holidays…), shown in orange. */
+    isClosed: (LocalDate) -> Boolean = { false },
 ) {
     // Re-initialised from the selected date each time the calendar appears (it's only composed in
     // calendar mode); within that session, the arrows drive the visible month.
@@ -97,6 +99,7 @@ internal fun MonthCalendar(
                             selected = date == selectedDate,
                             isToday = date == today,
                             count = sessionCount(date),
+                            closed = isClosed(date),
                             onClick = { onSelectDate(date) },
                         )
                     }
@@ -107,7 +110,7 @@ internal fun MonthCalendar(
 }
 
 @Composable
-private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count: Int, onClick: () -> Unit) {
+private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count: Int, closed: Boolean, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).padding(vertical = 2.dp),
@@ -118,6 +121,7 @@ private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count:
             modifier = Modifier.size(38.dp).clip(CircleShape).background(
                 when {
                     selected -> TrackstarAccent
+                    closed -> ClosedOrange.copy(alpha = 0.16f)
                     isToday -> TrackstarAccent.copy(alpha = 0.18f)
                     else -> Color.Transparent
                 }
@@ -130,6 +134,7 @@ private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count:
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
                     selected -> Color.White
+                    closed -> ClosedOrange
                     isToday -> TrackstarAccent
                     else -> Color.White.copy(alpha = 0.85f)
                 },
@@ -138,9 +143,14 @@ private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count:
         // Session dot — only on unselected days (the selected day's circle already stands out). Row
         // height is reserved either way so weeks stay aligned.
         Box(modifier = Modifier.height(10.dp), contentAlignment = Alignment.Center) {
-            if (count > 0 && !selected) {
+            // A short orange bar for closed days instead.
+            if (closed && !selected) {
+                Box(modifier = Modifier.width(10.dp).height(3.dp).clip(CircleShape).background(ClosedOrange))
+            } else if (count > 0 && !selected) {
                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(TrackstarAccent))
             }
         }
     }
 }
+
+private val ClosedOrange = Color(0xFFFF9F0A)

@@ -143,6 +143,7 @@ fun CoachAvailabilityScreen(
                     sessionCount = viewModel::sessionCountOn,
                     onSelectDate = viewModel::selectDate,
                     modifier = Modifier.padding(vertical = 2.dp),
+                    isClosed = { bookingProfile?.closureOn(it.toString()) != null },
                 )
                 // The selected day's first sessions below the calendar; scrolls if they don't all fit,
                 // and "show all" opens the rest in a sheet.

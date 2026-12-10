@@ -113,6 +113,7 @@ fun BookSessionScreen(
                     sessionCount = viewModel::sessionCountOn,
                     onSelectDate = viewModel::selectDate,
                     modifier = Modifier.padding(vertical = 2.dp),
+                    isClosed = { viewModel.coach?.closureOn(it.toString()) != null },
                 )
                 // The selected day's first sessions below the calendar; scrolls if they don't all fit.
                 Column(
