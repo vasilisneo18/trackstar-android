@@ -509,7 +509,8 @@ fun WorkoutScreen(
                 // space iOS leaves below the last card).
                 bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            // iOS: MyWorkoutView.cardGap.
+            verticalArrangement = Arrangement.spacedBy(15.dp),
             modifier = Modifier.fillMaxSize().haze(hazeState)
                 .homeDragContainer(drag)
                 .homeRearrangeGestures(drag, rearranging,
@@ -581,7 +582,7 @@ fun WorkoutScreen(
             layout.rows.forEachIndexed { index, row ->
                 val shown = row.filter(::isShown)
                 if (shown.size == 2) item(key = "row-${shown[0].key}-${shown[1].key}") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(15.dp), modifier = Modifier.fillMaxWidth()) {
                         shown.forEachIndexed { i, w -> widgetCell(w, true, index * 2 + i, Modifier.weight(1f)) }
                     }
                 } else if (shown.size == 1) item(key = "row-${shown[0].key}") {

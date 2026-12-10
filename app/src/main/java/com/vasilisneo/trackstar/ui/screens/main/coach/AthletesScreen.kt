@@ -299,7 +299,8 @@ fun AthletesScreen(
                     state = listState,
                     userScrollEnabled = drag.dragging == null,
                     contentPadding = PaddingValues(bottom = com.vasilisneo.trackstar.ui.components.tabBarContentBottomPadding()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    // As on iOS: 12 between widgets.
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                         .homeDragContainer(drag)
                         .homeRearrangeGestures(drag, rearranging,
@@ -401,7 +402,8 @@ fun AthletesScreen(
                                 onSeeAll = onSeeAll,
                                 onAthleteClick = onAthleteClick,
                                 onAthleteLongClick = { athleteToRemove = it },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                // A little more room under the team before the widgets (20 in all, like iOS).
+                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
                             )
                         }
                     }
