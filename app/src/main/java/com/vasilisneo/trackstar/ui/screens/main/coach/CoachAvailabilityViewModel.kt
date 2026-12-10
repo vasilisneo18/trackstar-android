@@ -117,6 +117,16 @@ class CoachAvailabilityViewModel(
         viewModelScope.launch { repo.deleteSlot(id, reason); fetch() }
     }
 
+    /** Undo a cancellation; the server says if it can't (it has already started). */
+    fun restoreSlot(id: String) {
+        viewModelScope.launch {
+            when (val r = repo.restoreSlot(id)) {
+                is ApiResult.Success -> fetch()
+                is ApiResult.Error -> errorMessage = r.message
+            }
+        }
+    }
+
     /** Takes a cancelled session off the schedule for good. */
     fun removeCancelled(id: String) {
         slots = slots.filterNot { it.id == id }

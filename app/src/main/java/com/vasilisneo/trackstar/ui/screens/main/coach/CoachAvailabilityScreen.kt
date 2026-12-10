@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -160,7 +161,7 @@ fun CoachAvailabilityScreen(
                         daySlots.take(2).forEach { slot ->
                             CoachSessionRow(
                                 slot = slot,
-                                onEdit = { editing = slot },
+                                onEdit = { if (slot.isCancelled) viewModel.restoreSlot(slot.id) else editing = slot },
                                 onCancel = { if (slot.isCancelled) viewModel.removeCancelled(slot.id) else cancelling = slot },
                                 onDeletePermanently = { deletingSeries = slot },
                             )
@@ -215,7 +216,7 @@ fun CoachAvailabilityScreen(
                         items(daySlots, key = { it.id }) { slot ->
                             CoachSessionRow(
                                 slot = slot,
-                                onEdit = { editing = slot },
+                                onEdit = { if (slot.isCancelled) viewModel.restoreSlot(slot.id) else editing = slot },
                                 onCancel = { if (slot.isCancelled) viewModel.removeCancelled(slot.id) else cancelling = slot },
                                 onDeletePermanently = { deletingSeries = slot },
                             )
@@ -287,7 +288,7 @@ fun CoachAvailabilityScreen(
         DaySessionsSheet(
             title = prettyDate(viewModel.selectedDate.toString()),
             slots = slots,
-            onEdit = { showDaySheet = false; editing = it },
+            onEdit = { showDaySheet = false; if (it.isCancelled) viewModel.restoreSlot(it.id) else editing = it },
             onCancel = { showDaySheet = false; if (it.isCancelled) viewModel.removeCancelled(it.id) else cancelling = it },
             onDeletePermanently = { showDaySheet = false; deletingSeries = it },
             onDismiss = { showDaySheet = false },
@@ -306,7 +307,7 @@ private fun CoachSessionRow(slot: SlotResponse, onEdit: () -> Unit, onCancel: ()
             color = Color.White.copy(alpha = 0.55f),
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
-        if (slot.isCancelled) CancelledCoachSlotCard(slot, onRemove = onCancel) else CoachSlotCard(
+        if (slot.isCancelled) CancelledCoachSlotCard(slot, onRestore = onEdit, onRemove = onCancel) else CoachSlotCard(
             title = slot.title,
             booked = slot.bookedByCount(),
             capacity = slot.capacity,
@@ -404,9 +405,10 @@ private fun ConfirmDialog(title: String, message: String, confirmText: String, a
 
 private fun SlotResponse.bookedByCount(): Int = capacity - remaining
 
-/** Cancelled: kept on the schedule, faded, with the reason; its menu takes it off. iOS: CoachSlotCard.cancelledBody. */
+/** Cancelled: kept on the schedule, faded, with the reason; its menu restores it or takes it off.
+ *  iOS: CoachSlotCard.cancelledBody. */
 @Composable
-private fun CancelledCoachSlotCard(slot: SlotResponse, onRemove: () -> Unit) {
+private fun CancelledCoachSlotCard(slot: SlotResponse, onRestore: () -> Unit, onRemove: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     val red = Color(0xFFFF6B61)
     Row(
@@ -427,6 +429,9 @@ private fun CancelledCoachSlotCard(slot: SlotResponse, onRemove: () -> Unit) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Session options", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(24.dp).clip(CircleShape).clickable { menuOpen = true })
             com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Restore session", Icons.AutoMirrored.Filled.Undo) {
+                    menuOpen = false; onRestore()
+                }
                 com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Remove from schedule", Icons.Filled.DeleteOutline, destructive = true) {
                     menuOpen = false; onRemove()
                 }

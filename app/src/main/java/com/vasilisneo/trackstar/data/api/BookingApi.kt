@@ -44,6 +44,10 @@ interface BookingApi {
     @DELETE("coach/slots/{slotId}/future")
     suspend fun deleteSlotSeries(@Path("slotId") slotId: String, @Query("reason") reason: String? = null): Response<MessageResponse>
 
+    // Undo a cancellation: athletes still waiting on it get their place back and are told.
+    @POST("coach/slots/{slotId}/restore")
+    suspend fun restoreSlot(@Path("slotId") slotId: String): Response<SlotResponse>
+
     // Coach — closed days (holidays…): nobody can book on them; cancelBooked cancels what's booked.
     @POST("coach/booking-profile/closures")
     suspend fun addClosure(@Body body: BookingClosureRequest): Response<BookingProfile>

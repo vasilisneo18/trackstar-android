@@ -48,6 +48,9 @@ open class BookingRepository {
     open suspend fun deleteSlotSeries(slotId: String, reason: String? = null): ApiResult<MessageResponse> =
         apiCall { api.deleteSlotSeries(slotId, reason?.trim()?.ifEmpty { null }) }
 
+    open suspend fun restoreSlot(slotId: String): ApiResult<SlotResponse> =
+        apiCall { api.restoreSlot(slotId) }
+
     open suspend fun addClosure(request: com.vasilisneo.trackstar.data.api.BookingClosureRequest): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
         apiCall { api.addClosure(request) }
 
