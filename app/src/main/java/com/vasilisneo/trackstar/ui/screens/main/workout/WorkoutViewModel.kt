@@ -195,11 +195,13 @@ class WorkoutViewModel(
         viewModelScope.launch {
             bookingRepository.cachedMyBookings()?.let { if (bookings.isEmpty()) bookings = it }
             bookingRepository.cachedAvailableSlots()?.let { if (availableSlots.isEmpty()) availableSlots = it }
+            if (coachBooking == null) bookingRepository.cachedCoachBookingProfile()?.let { coachBooking = it }
             (bookingRepository.myBookings() as? ApiResult.Success)?.let { bookings = it.data }
             (bookingRepository.cancelledBookings() as? ApiResult.Success)?.let { cancelledBookings = it.data }
             (bookingRepository.availableSlots() as? ApiResult.Success)?.let { availableSlots = it.data }
-            bookingsLoaded = true
+            // Before the shimmer stops, so the plain card never flashes before the coach's own.
             (bookingRepository.coachBookingProfile() as? ApiResult.Success)?.let { coachBooking = it.data; lastCoachBooking = it.data }
+            bookingsLoaded = true
         }
     }
 

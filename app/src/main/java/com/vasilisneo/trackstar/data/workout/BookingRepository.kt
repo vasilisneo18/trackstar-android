@@ -22,8 +22,11 @@ open class BookingRepository {
     open suspend fun saveBookingProfile(update: com.vasilisneo.trackstar.data.api.BookingProfileUpdate): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
         apiCall { api.saveBookingProfile(update.copy(timeZone = java.util.TimeZone.getDefault().id)) }
 
+    // Cached so Home's Book card paints the coach's own card (cover photo) at once, not the plain one.
     open suspend fun coachBookingProfile(): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
-        apiCall { api.coachBookingProfile() }
+        cachedRead("coachBookingProfile") { apiCall { api.coachBookingProfile() } }
+
+    open suspend fun cachedCoachBookingProfile(): com.vasilisneo.trackstar.data.api.BookingProfile? = cachePeek("coachBookingProfile")
 
     // Coach
     open suspend fun createSlot(request: CreateSlotRequest): ApiResult<SlotResponse> =
