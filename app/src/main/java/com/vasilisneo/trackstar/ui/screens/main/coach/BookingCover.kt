@@ -61,8 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.vasilisneo.trackstar.ui.screens.main.activity.FullScreenDialog
 import coil.compose.AsyncImage
 import com.vasilisneo.trackstar.data.community.CommunityStore
 import com.vasilisneo.trackstar.ui.components.GlassCircleIconButton
@@ -127,7 +126,7 @@ internal fun BookingCoverFramer(source: Uri, title: String, onDismiss: () -> Uni
         return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreenDialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxSize().trackstarBackground().statusBarsPadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(44.dp)) {
                 GlassCircleIconButton(onClick = onDismiss, icon = Icons.Filled.Close, contentDescription = "Cancel")

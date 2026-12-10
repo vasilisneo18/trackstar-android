@@ -79,8 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.vasilisneo.trackstar.ui.screens.main.activity.FullScreenDialog
 import coil.compose.AsyncImage
 import com.vasilisneo.trackstar.data.api.BookingProfile
 import com.vasilisneo.trackstar.data.api.BookingProfileUpdate
@@ -311,8 +310,7 @@ fun BookingSetupScreen(coachName: String, onClose: () -> Unit, onFinished: () ->
     val scope = rememberCoroutineScope()
     val steps = 3
 
-    Dialog(onDismissRequest = { if (!saving) { if (step == 0) onClose() else step-- } },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreenDialog(onDismissRequest = { if (!saving) { if (step == 0) onClose() else step-- } }) {
         Box(Modifier.fillMaxSize().trackstarBackground()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp)) {
@@ -425,7 +423,7 @@ fun BookingSettingsScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val canSave = draft != original && draft.hasName && !saving
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreenDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().trackstarBackground()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp)) {
