@@ -71,19 +71,27 @@ enum class CoachWidget(override val key: String) : com.vasilisneo.trackstar.ui.s
  *  the corner, its name, and a line about it. */
 @Composable
 internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val accent = TrackstarAccent
-    Box(modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2B2B), Color(0xFF1A1A1A)))))
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.06f),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp).size(84.dp).rotate(-10f))
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp))
+    // Framed like Home's Cardio and Activity tiles, at their height — so side by side it's square.
+    Box(
+        modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick).padding(10.dp)
+    ) {
+        // The inner panel: a dark gradient with the icon faint in the corner.
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2B2B), Color(0xFF1A1A1A))))) {
+            Icon(icon, null, tint = Color.White.copy(alpha = 0.06f),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp).size(84.dp).rotate(-10f))
+        }
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
             }
-            Spacer(Modifier.weight(1f))
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            androidx.compose.material3.Text(detail, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.height(32.dp))
+            androidx.compose.material3.Text(detail, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.75f), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
