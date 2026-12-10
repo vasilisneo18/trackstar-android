@@ -36,6 +36,8 @@ class BookSessionViewModelTest {
         val cancelled = mutableListOf<String>()
         var bookError: String? = null
         override suspend fun availableSlots(includeCancelled: Boolean) = ApiResult.Success(available.toList())
+        var mine: List<SlotResponse> = emptyList()
+        override suspend fun myBookings() = ApiResult.Success(mine)
         override suspend fun book(slotId: String): ApiResult<SlotResponse> {
             bookError?.let { return ApiResult.Error(it) }
             booked.add(slotId)
@@ -74,6 +76,17 @@ class BookSessionViewModelTest {
         val vm = vm(FakeBookingRepo(listOf(slot("s1"), slot("s2"))))
         advanceUntilIdle()
         assertEquals(listOf("s1", "s2"), vm.available.map { it.id })
+    }
+
+    @Test fun `past days show the athlete's own earlier bookings`() = runTest(dispatcher.scheduler) {
+        val repo = FakeBookingRepo(listOf(slot("open", date = java.time.LocalDate.now().plusDays(1).toString())))
+        val past = java.time.LocalDate.now().minusDays(3)
+        repo.mine = listOf(slot("old", date = past.toString(), bookedByMe = true), slot("open", date = java.time.LocalDate.now().plusDays(1).toString()))
+        val vm = BookSessionViewModel(ApplicationProvider.getApplicationContext(), repo)
+        advanceUntilIdle()
+        vm.selectDate(past)
+        assertEquals(listOf("old"), vm.slotsForSelectedDay.map { it.id })
+        assertEquals(listOf("open", "old"), vm.available.map { it.id })
     }
 
     @Test fun `book marks the slot booked and updates remaining in place`() = runTest(dispatcher.scheduler) {

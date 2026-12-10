@@ -350,7 +350,7 @@ private fun AthleteSlotCard(slot: SlotResponse, busy: Boolean, past: Boolean = f
                     .padding(horizontal = 12.dp, vertical = 7.dp))
             busy -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
             // A passed slot can't be booked or withdrawn from — just show its state.
-            past -> Text(if (slot.bookedByMe) "Booked" else "Passed", color = Color.White.copy(alpha = 0.4f), fontWeight = FontWeight.SemiBold)
+            past -> Text(if (slot.bookedByMe) "Completed" else "Passed", color = Color.White.copy(alpha = 0.4f), fontWeight = FontWeight.SemiBold)
             // Booked: a status pill (not a hidden toggle) + a ⋮ menu with an explicit "Withdraw".
             slot.bookedByMe -> Row(verticalAlignment = Alignment.CenterVertically) {
                 BookedPill()

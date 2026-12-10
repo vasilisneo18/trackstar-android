@@ -98,13 +98,23 @@ class BookSessionViewModel(
             isLoading = available.isEmpty()
             // Cancelled ones too, so their day says so.
             when (val r = repo.availableSlots(includeCancelled = true)) {
-                is ApiResult.Success -> available = r.data
+                is ApiResult.Success -> available = r.data + pastBookings(r.data)
                 is ApiResult.Error -> errorMessage = r.message
             }
             isLoading = false
             (repo.coachBookingProfile() as? ApiResult.Success)?.data?.let { if (it.offered == true) coach = it }
             (repo.cancelledBookings() as? ApiResult.Success)?.let { cancelled = it.data }
         }
+    }
+
+    // The open list starts today, so a past day would say "No sessions": add the athlete's own
+    // earlier bookings (shown as Completed).
+    private suspend fun pastBookings(open: List<SlotResponse>): List<SlotResponse> {
+        val today = LocalDate.now().toString()
+        val ids = open.map { it.id }.toSet()
+        return (repo.myBookings() as? ApiResult.Success)?.data.orEmpty()
+            .filter { it.date < today && it.id !in ids && !it.isCancelled }
+            .map { it.copy(bookedByMe = true) }
     }
 
     /** The coach is closed on the selected day (holidays…), if so. */
