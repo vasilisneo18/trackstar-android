@@ -59,7 +59,9 @@ class AthletesViewModel(
         private set
     var weeklySummaries by mutableStateOf<Map<String, AthleteWeeklySummary>>(emptyMap())
         private set
-    var isLoading by mutableStateOf(false)
+    // True until the cache or the network has answered, so a coach with athletes never sees the
+    // new-coach intro flash in on the first frame.
+    var isLoading by mutableStateOf(true)
         private set
 
     // The coach's next booked session (has attendees) at/after now — the "coming up" quick-info.

@@ -157,6 +157,8 @@ fun AthletesScreen(
     val headerFill = HeaderTint.copy(alpha = 0.82f).compositeOver(currentAppTheme.gradientTop.compositeOver(Color.Black))
 
     val athletes = viewModel.athletes
+    /** No athletes yet (and the roster has loaded): the welcome and Get started instead of the team. */
+    val newCoach = athletes.isEmpty() && !viewModel.isLoading
     var athleteToRemove by remember { mutableStateOf<ProfileResponse?>(null) }
     // Quick info occupies a fixed slice of the screen height regardless of how little it contains.
     val quickInfoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp
@@ -320,7 +322,8 @@ fun AthletesScreen(
                     // team-stats summary. Extra vertical space is baked into these composables.
                     item {
                         Box(
-                            modifier = Modifier.fillMaxWidth().height(quickInfoHeight)
+                            modifier = Modifier.fillMaxWidth()
+                                .then(if (newCoach) Modifier.padding(top = 28.dp, bottom = 8.dp) else Modifier.height(quickInfoHeight))
                                 // A soft light behind it, like the one behind the initials on Profile — a
                                 // stretched radial gradient, since Modifier.blur needs API 31.
                                 .drawBehind {
@@ -337,8 +340,10 @@ fun AthletesScreen(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (athletes.isEmpty()) {
-                                // No roster to page through — show the standalone block.
+                            if (newCoach) {
+                                CoachWelcomeIntro(onInvite = onAddAthlete)
+                            } else if (athletes.isEmpty()) {
+                                // Still loading the roster: the standalone block.
                                 if (showAvailability) {
                                     CoachQuickInfoCard(
                                         next = viewModel.nextUpcomingSession,
@@ -391,7 +396,20 @@ fun AthletesScreen(
                         }
                     } else if (athletes.isEmpty()) {
                         item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
-                        item { EmptyState() }
+                        item(key = "get-started") {
+                            GetStartedCard(
+                                steps = listOf(
+                                    GetStartedStep(tr("Upgrade to Coach"), null, done = true) {},
+                                    GetStartedStep(tr("Invite your first athlete"), tr("They join your team from a link, QR or email"),
+                                        done = false, onClick = onAddAthlete),
+                                    GetStartedStep(tr("Create a training template"), tr("A week of sessions to give athletes in seconds"),
+                                        done = templatesVm.templates.isNotEmpty(), onClick = onShowTemplates),
+                                    GetStartedStep(tr("Set up session booking"), tr("Optional: let athletes book sessions with you"),
+                                        done = bookingProfile?.setUp == true, onClick = { bookingSetup = true }),
+                                ),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     } else {
                         item {
                             Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp)) {
@@ -423,6 +441,10 @@ fun AthletesScreen(
                         } else if (shown.size == 1) item(key = "w-${shown[0].key}") {
                             coachWidgetCell(shown[0], index * 2, Modifier.padding(horizontal = 16.dp))
                         }
+                    }
+                    // A new coach: what the team widgets will show, with sample data.
+                    if (newCoach && !rearranging) item(key = "previews") {
+                        CoachWidgetPreviews(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
                     }
                     if (hidden.isNotEmpty() && !rearranging) item(key = "add-widget") {
                         Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
@@ -820,19 +842,3 @@ private fun SummaryStat(icon: ImageVector, value: String, color: Color) {
 }
 
 
-@Composable
-private fun EmptyState() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 60.dp, start = 40.dp, end = 40.dp)
-    ) {
-        Icon(Icons.Filled.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(60.dp))
-        Text("No Athletes Yet", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text(
-            "Tap the add athlete button at the top right to invite your first athlete.",
-            fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-}
