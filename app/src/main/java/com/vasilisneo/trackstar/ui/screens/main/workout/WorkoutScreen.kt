@@ -333,7 +333,8 @@ fun WorkoutScreen(
     fun isShown(w: HomeWidget): Boolean = when (w) {
         HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast ||
             (pastSteps == 0 && dayActivities.isEmpty() && testsDoneOnDay.isEmpty()))
-        HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
+        // On past days too, even with 0 (as on iOS).
+        HomeWidget.Steps -> showStepsWidget.value
         HomeWidget.Activity -> showActivityWidget.value && recordable
         // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
         HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
