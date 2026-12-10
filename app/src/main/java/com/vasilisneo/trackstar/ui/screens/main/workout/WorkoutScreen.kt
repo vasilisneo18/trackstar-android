@@ -187,6 +187,18 @@ fun WorkoutScreen(
     val showStepsWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowSteps", true)
     val showDietWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowDiet", true)
     val showBookWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowBook", true)
+    // The first time this account can book with its coach, Book goes on Home (once: removed after
+    // that, it stays removed).
+    val bookContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(showBookSession) {
+        if (!showBookSession) return@LaunchedEffect
+        val prefs = bookContext.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE)
+        val key = "homeBookShown." + (com.vasilisneo.trackstar.data.auth.TokenStore(bookContext).userId ?: "anon")
+        if (!prefs.getBoolean(key, false)) {
+            prefs.edit().putBoolean(key, true).apply()
+            showBookWidget.value = true
+        }
+    }
     // The workout (planned sessions / Plan session prompt) is a widget too — booking-only users can
     // hide it; pinned, it moves above every other card (mirrors iOS).
     val showWorkoutWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowWorkout", true)
