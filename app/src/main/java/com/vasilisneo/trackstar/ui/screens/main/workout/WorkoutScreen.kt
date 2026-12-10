@@ -329,12 +329,16 @@ fun WorkoutScreen(
     // Recording and booking are for today on (while rearranging everything shows, so it can move).
     val recordable = !isPast || rearranging
 
+    // A past day with no steps (once known), tests or coaching sessions.
+    fun pastDayQuiet(): Boolean = isPast && pastSteps != null && testsDoneOnDay.isEmpty() &&
+        !(isCoach && viewModel.coachDaySlots.isNotEmpty())
+
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
-        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast ||
-            (pastSteps == 0 && dayActivities.isEmpty() && testsDoneOnDay.isEmpty()))
-        // On past days too, even with 0 (as on iOS).
-        HomeWidget.Steps -> showStepsWidget.value
+        // A past day without a workout: only to say "No data" when nothing else shows.
+        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || rearranging ||
+            (pastDayQuiet() && HomeWidget.entries.all { it == HomeWidget.Workout || !isShown(it) }))
+        HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
         // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
         HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
@@ -347,6 +351,9 @@ fun WorkoutScreen(
         // Not on Android yet.
         HomeWidget.Cardio -> showCardioWidget.value && recordable
     }
+
+    /** A past day with nothing to show: no steps (once known), tests, coaching sessions or widgets. */
+    fun pastDayIsEmpty(): Boolean = pastDayQuiet() && HomeWidget.entries.all { it == HomeWidget.Workout || !isShown(it) }
 
     fun remove(w: HomeWidget) = when (w) {
         HomeWidget.Workout -> showWorkoutWidget.value = false
@@ -365,7 +372,7 @@ fun WorkoutScreen(
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (displaySessions.isEmpty()) {
-                if (isPast) { if (dayActivities.isEmpty() && testsDoneOnDay.isEmpty()) NoDataForDay() }
+                if (isPast) { if (pastDayIsEmpty()) NoDataForDay() }
                 else PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
                     weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
