@@ -31,7 +31,7 @@ import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 
 // What a coach with no athletes yet sees on the coach tab, instead of zeros and an empty roster:
 // a welcome with the one thing every coach needs (invite an athlete), then the widgets they choose
-// (none at first: Add widget). The team widgets show placeholders until there are athletes.
+// (none at first: Add widget). The team widgets show empty until there are athletes (an intro in Add widget).
 
 /** The top of the tab: what the tab is for, and Invite your first athlete. */
 @Composable
@@ -74,11 +74,12 @@ internal fun CoachAddWidgetsCard(onAdd: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** Needs attention / Team this week before there are athletes: their shape with placeholders. */
+/** Needs attention / Team this week on the tab before there are athletes: plainly empty (the
+ *  intro with an example is in Add widget, as on Home). */
 @Composable
 internal fun CoachWidgetSample(widget: CoachWidget, modifier: Modifier = Modifier) {
     when (widget) {
-        CoachWidget.TeamWeek -> TeamWeekPlaceholder(modifier)
-        else -> NeedsAttentionPlaceholder(modifier)
+        CoachWidget.TeamWeek -> TeamWeekWidget(planned = List(7) { 0 }, done = List(7) { 0 }, today = java.time.LocalDate.now().dayOfWeek.value - 1, modifier = modifier)
+        else -> NeedsAttentionWidget(items = emptyList(), onAthleteClick = {}, onShowAll = {}, modifier = modifier, noAthletes = true)
     }
 }

@@ -522,7 +522,13 @@ fun AthletesScreen(
                 }
             },
             onDismiss = { showWidgetGallery = false },
-        ) { key -> CoachWidget.entries.firstOrNull { it.key == key }?.let { coachWidgetContent(it) {} } }
+        ) { key ->
+            CoachWidget.entries.firstOrNull { it.key == key }?.let { w ->
+                // No athletes yet: the team cards as intros (what they're for, with an example).
+                if (athletes.isEmpty() && (w == CoachWidget.Attention || w == CoachWidget.TeamWeek)) CoachWidgetIntro(w)
+                else coachWidgetContent(w) {}
+            }
+        }
     }
     if (showNewTest) com.vasilisneo.trackstar.ui.screens.main.tests.NewTestScreen(athletes, onClose = { showNewTest = false }, onSaved = { openTest = it.id })
     if (showTests) com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestsListScreen(athletes, onClose = { showTests = false })
