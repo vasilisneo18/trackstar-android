@@ -370,12 +370,8 @@ fun AthletesScreen(
                         item { EmptyState() }
                     } else {
                         item {
-                            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 4.dp)) {
+                            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp)) {
                                 com.vasilisneo.trackstar.ui.components.OfflineBanner()
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Team", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    Text("· ${athletes.size} active", fontSize = 16.sp, color = Color.White.copy(alpha = 0.5f))
-                                }
                             }
                         }
                         item {
@@ -712,24 +708,36 @@ private fun TeamCard(
     onAthleteLongClick: (ProfileResponse) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill)) {
-        athletes.take(3).forEach { athlete ->
-            AthleteRow(
-                athlete = athlete,
-                summary = athlete.id?.let { summaries[it] },
-                onClick = { onAthleteClick(athlete) },
-                onLongClick = { onAthleteLongClick(athlete) },
-            )
+    // Framed like the widgets: "Team · 3 active" on the frame, the roster on the inner panel. iOS: teamCard.
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp)) {
+            Text("Team", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(com.vasilisneo.trackstar.ui.i18n.trf("%s active", athletes.size), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.5f))
         }
-        if (athletes.size > 3) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onSeeAll).padding(vertical = 15.dp),
-            ) {
-                Text(
-                    "Show all",
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            athletes.take(3).forEach { athlete ->
+                AthleteRow(
+                    athlete = athlete,
+                    summary = athlete.id?.let { summaries[it] },
+                    onClick = { onAthleteClick(athlete) },
+                    onLongClick = { onAthleteLongClick(athlete) },
                 )
+            }
+            if (athletes.size > 3) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onSeeAll).padding(vertical = 15.dp),
+                ) {
+                    Text(
+                        "Show all",
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    )
+                }
             }
         }
     }
