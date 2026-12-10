@@ -90,6 +90,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
@@ -312,7 +315,24 @@ fun AthletesScreen(
                     // Top block: the "coming up" booking card when booking is on, otherwise a two-line
                     // team-stats summary. Extra vertical space is baked into these composables.
                     item {
-                        Box(modifier = Modifier.fillMaxWidth().height(quickInfoHeight), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(quickInfoHeight)
+                                // A soft light behind it, like the one behind the initials on Profile — a
+                                // stretched radial gradient, since Modifier.blur needs API 31.
+                                .drawBehind {
+                                    val r = 130.dp.toPx()
+                                    scale(scaleX = 1f, scaleY = 0.6f) {
+                                        drawCircle(
+                                            Brush.radialGradient(
+                                                listOf(TrackstarAccent.copy(alpha = 0.3f), TrackstarAccent.copy(alpha = 0.1f), Color.Transparent),
+                                                center = center, radius = r,
+                                            ),
+                                            radius = r,
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             if (athletes.isEmpty()) {
                                 // No roster to page through — show the standalone block.
                                 if (showAvailability) {
@@ -635,16 +655,17 @@ private fun CoachAthletePager(
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) { page ->
             val real = page % realCount
+            // Sat low, so the dots sit right under what's shown rather than by the team card.
             if (hasLead && real == 0) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { leadingComingUp!!() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { leadingComingUp!!() }
             } else {
                 val athlete = athletes[real - leadCount]
                 AthletePagerPage(athlete, athlete.id?.let { summaries[it] })
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
         val current = pagerState.currentPage % realCount
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 30.dp)) {
             repeat(realCount) { i ->
                 val selected = i == current
                 Box(
@@ -663,7 +684,7 @@ private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySum
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Bottom,
     ) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(color.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
             Text(athlete.athleteInitials, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = color)
