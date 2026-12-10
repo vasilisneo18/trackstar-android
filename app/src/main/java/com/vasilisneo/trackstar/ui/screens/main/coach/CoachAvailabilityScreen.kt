@@ -238,8 +238,8 @@ fun CoachAvailabilityScreen(
             slot = null,
             date = viewModel.selectedDate,
             onDismiss = { showAdd = false },
-            onSubmit = { start, end, capacity, title, repeatWeeks ->
-                viewModel.addSlot(start, end, capacity, title, null, repeatWeeks) { ok -> if (ok) showAdd = false }
+            onSubmit = { start, end, capacity, title, repeatWeeks, done ->
+                viewModel.addSlot(start, end, capacity, title, null, repeatWeeks) { ok -> done(ok); if (ok) showAdd = false }
             },
         )
     }
@@ -249,8 +249,8 @@ fun CoachAvailabilityScreen(
             slot = slot,
             date = runCatching { java.time.LocalDate.parse(slot.date) }.getOrDefault(viewModel.selectedDate),
             onDismiss = { editing = null },
-            onSubmit = { start, end, capacity, title, _ ->
-                viewModel.editSlot(slot.id, slot.date, start, end, capacity, title) { ok -> if (ok) editing = null }
+            onSubmit = { start, end, capacity, title, _, done ->
+                viewModel.editSlot(slot.id, slot.date, start, end, capacity, title) { ok -> done(ok); if (ok) editing = null }
             },
         )
     }
@@ -492,25 +492,28 @@ private fun initials(name: String): String {
 private sealed class RepeatChoice {
     data class Weeks(val n: Int) : RepeatChoice()
     data object SixMonths : RepeatChoice()
-    data object EndOfYear : RepeatChoice()
+    data object OneYear : RepeatChoice()
 
     /** How many sessions it makes, counting the first, from `date`. */
     fun count(date: LocalDate): Int = when (this) {
         is Weeks -> n
         SixMonths -> 26
-        EndOfYear -> (java.time.temporal.ChronoUnit.DAYS.between(date, LocalDate.of(date.year, 12, 31)).toInt() / 7 + 1).coerceIn(1, 52)
+        OneYear -> 52
     }
 
     val label: String get() = when (this) {
         is Weeks -> trf("%s weeks", n)
         SixMonths -> tr("6 months")
-        EndOfYear -> tr("Until the end of the year")
+        OneYear -> tr("1 year")
     }
 
     fun lastDate(date: LocalDate): LocalDate = date.plusWeeks((count(date) - 1).toLong())
 
+    /** "Thu, 4 Feb" — with the year once it runs into another one. */
+    fun lastDateText(date: LocalDate): String = lastDate(date).let { slotDate(it, if (it.year == date.year) "EEE, d MMM" else "EEE, d MMM yyyy") }
+
     companion object {
-        val all = listOf(Weeks(4), Weeks(8), Weeks(12), SixMonths, EndOfYear)
+        val all = listOf(Weeks(4), Weeks(8), Weeks(12), SixMonths, OneYear)
     }
 }
 
@@ -518,7 +521,7 @@ private fun slotDate(date: LocalDate, pattern: String): String =
     date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH))
 
 /** Add or edit a coaching session: title, start / end, capacity and (new only) repeat weekly — for
- *  4 / 8 / 12 weeks, 6 months or until the end of the year. The usual large title with an X; the
+ *  4 / 8 / 12 weeks, 6 months or a year. The usual large title with an X; the
  *  day sits under it and becomes "Every Thursday · until …" once it repeats. iOS: SlotEditorSheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -526,8 +529,10 @@ private fun SlotEditorSheet(
     slot: SlotResponse?,
     date: LocalDate,
     onDismiss: () -> Unit,
-    onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int) -> Unit,
+    // done(ok) once the server answers: the button shows it's saving until then, and comes back if it failed.
+    onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int, done: (Boolean) -> Unit) -> Unit,
 ) {
+    var saving by remember { mutableStateOf(false) }
     val isEditing = slot != null
     var start by remember { mutableStateOf(slot?.startTime ?: "09:00") }
     var end by remember { mutableStateOf(slot?.endTime ?: "10:00") }
@@ -544,7 +549,7 @@ private fun SlotEditorSheet(
     val valid = start < end
     val repeatWeeks = if (recurring) repeatChoice.count(date) else 1
     val navTitle = tr(if (isEditing) "Edit session" else "New session")
-    val subtitle = if (recurring) trf("Every %1\$s · until %2\$s", slotDate(date, "EEEE"), slotDate(repeatChoice.lastDate(date), "EEE, d MMM"))
+    val subtitle = if (recurring) trf("Every %1\$s · until %2\$s", slotDate(date, "EEEE"), repeatChoice.lastDateText(date))
         else slotDate(date, "EEEE, d MMMM")
 
     val scroll = rememberScrollState()
@@ -608,7 +613,7 @@ private fun SlotEditorSheet(
                                     modifier = Modifier.fillMaxWidth().clickable { repeatChoice = choice }.padding(horizontal = 16.dp, vertical = 11.dp)) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         androidx.compose.material3.Text(choice.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                        androidx.compose.material3.Text(trf("%1\$s sessions · last on %2\$s", choice.count(date), slotDate(choice.lastDate(date), "EEE, d MMM")),
+                                        androidx.compose.material3.Text(trf("%1\$s sessions · last on %2\$s", choice.count(date), choice.lastDateText(date)),
                                             fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
                                     }
                                     Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
@@ -636,8 +641,9 @@ private fun SlotEditorSheet(
                 .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 12.dp)) {
                 com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
                     text = if (isEditing) tr("Save changes") else if (recurring) trf("Add %s sessions", repeatWeeks) else tr("Add session"),
-                    onClick = { onSubmit(start, end, capacity, title, repeatWeeks) },
+                    onClick = { if (!saving) { saving = true; onSubmit(start, end, capacity, title, repeatWeeks) { saving = false } } },
                     enabled = valid,
+                    isLoading = saving,
                 )
             }
         }
