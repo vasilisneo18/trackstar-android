@@ -259,13 +259,13 @@ fun CoachAvailabilityScreen(
 
     cancelling?.let { slot ->
         val hasBookings = slot.capacity - slot.remaining > 0
-        // Booked athletes are told, with the reason when one's given, and can rebook.
+        // It stays on the schedules, marked cancelled with the reason; booked athletes are told and can rebook.
         ConfirmDialog(
             title = "Cancel this session?",
-            message = "The session on ${prettyDate(slot.date)} at ${slot.startTime} will be removed" +
-                if (hasBookings) ". Booked athletes will see your reason and can rebook." else ".",
+            message = "The session on ${prettyDate(slot.date)} at ${slot.startTime} will show as cancelled, with your reason" +
+                if (hasBookings) ". Booked athletes are told and can rebook." else ".",
             confirmText = "Cancel session",
-            askReason = hasBookings,
+            askReason = true,
             onConfirm = { reason -> viewModel.deleteSlot(slot.id, reason); cancelling = null },
             onDismiss = { cancelling = null },
         )
