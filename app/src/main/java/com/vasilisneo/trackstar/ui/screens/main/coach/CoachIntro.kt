@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material3.Icon
@@ -65,26 +64,15 @@ internal fun CoachWelcomeIntro(onInvite: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** Under the welcome while no widget is on the tab: what widgets are and Add widget. */
+/** Under the welcome while no widget is on the tab: a line about widgets and Add widget, centred
+ *  and unframed (the same Add widget button as under Home's cards). */
 @Composable
 internal fun CoachAddWidgetsCard(onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f)).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text("Make this tab yours", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Add only what you need: session booking, templates, check-ins, your team's week and tests.",
-            fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
-        Spacer(Modifier.height(8.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.clip(CircleShape).background(TrackstarAccent).clickable(onClick = onAdd)
-                .padding(horizontal = 18.dp, vertical = 11.dp),
-        ) {
-            Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text("Add widget", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
+            fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        com.vasilisneo.trackstar.ui.screens.main.workout.AddWidgetButton(onClick = onAdd)
     }
 }
 
