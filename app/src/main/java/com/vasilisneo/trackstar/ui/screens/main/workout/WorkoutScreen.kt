@@ -364,7 +364,7 @@ fun WorkoutScreen(
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (displaySessions.isEmpty()) {
-                if (isPast) { if (dayActivities.isEmpty() && testsDoneOnDay.isEmpty()) Box(modifier = Modifier.fillMaxWidth().height(360.dp)) { NoDataForDay() } }
+                if (isPast) { if (dayActivities.isEmpty() && testsDoneOnDay.isEmpty()) NoDataForDay() }
                 else PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
                     weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
@@ -1207,9 +1207,9 @@ private fun TileContent(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 private fun NoDataForDay() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(40.dp),
+        // iOS noDataView: its own height plus 54 above and below (not a tall fixed box).
+        modifier = Modifier.fillMaxWidth().padding(vertical = 54.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
         Icon(Icons.Filled.Inbox, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(34.dp))
         Spacer(Modifier.height(10.dp))
