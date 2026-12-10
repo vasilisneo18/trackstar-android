@@ -436,8 +436,26 @@ private fun coachSinceLabel(iso: String?): String? {
 
 @Composable
 private fun LogoutSection(onLogout: () -> Unit) {
+    // Asks first, like iOS.
+    var confirm by remember { mutableStateOf(false) }
     ProfileGroup {
-        ProfileRow(icon = Icons.AutoMirrored.Filled.Logout, label = "Log Out", showChevron = false, onClick = onLogout)
+        ProfileRow(icon = Icons.AutoMirrored.Filled.Logout, label = "Log Out", showChevron = false, onClick = { confirm = true })
+    }
+    if (confirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = false },
+            containerColor = Color(0xFF1A1A26),
+            title = { Text("Log Out?", color = Color.White) },
+            text = { Text("You'll need to sign in again to access your account.", color = Color.White.copy(alpha = 0.75f)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirm = false; onLogout() }) {
+                    Text("Log Out", color = Color(0xFFFF453A))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel", color = Color.White) }
+            },
+        )
     }
     // The app's version, quietly under Log Out — handy for support. iOS: ProfileView.
     androidx.compose.material3.Text(
