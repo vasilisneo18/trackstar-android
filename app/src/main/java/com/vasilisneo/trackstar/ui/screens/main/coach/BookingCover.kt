@@ -80,12 +80,12 @@ private val CoverShade = Brush.linearGradient(
     start = Offset.Zero, end = Offset(0f, Float.POSITIVE_INFINITY),
 )
 
-/** The inside of a booking card: the cover photo darkened for legible text, or a graphite
- *  gradient with a large faded calendar when there's no cover. */
+/** The inside of a booking card: the cover photo darkened for legible text, or a deep blue
+ *  gradient with a large faded calendar when there's no cover (each coach tile its own colour). */
 @Composable
 fun BookingCoverBackdrop(url: String?, modifier: Modifier = Modifier, local: Uri? = null, iconSize: Dp = 64.dp) {
     val model: Any? = local ?: url?.takeIf { it.isNotBlank() }
-    Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF1A1A1A), Color(0xFF3D3D3D))))) {
+    Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF0F2445), Color(0xFF1E4C8A))))) {
         if (model == null) {
             Icon(Icons.Filled.EventAvailable, null, tint = Color.White.copy(alpha = 0.12f),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp).size(iconSize))

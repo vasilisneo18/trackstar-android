@@ -237,7 +237,7 @@ fun AthletesScreen(
     val coachWidgetContent: @Composable (CoachWidget, () -> Unit) -> Unit = { w, openMenu ->
         when (w) {
             CoachWidget.Templates -> CoachToolTile(tr("Templates"), Icons.Filled.ContentCopy, templatesDetail, onClick = onShowTemplates, onLongPress = openMenu)
-            CoachWidget.CheckIns -> CoachToolTile(tr("Check-ins"), Icons.Filled.QrCode2, tr("Session code, attendance and gyms"), onClick = onOpenCheckIns, onLongPress = openMenu)
+            CoachWidget.CheckIns -> CoachToolTile(tr("Check-ins"), Icons.Filled.QrCode2, tr("Session code, attendance and gyms"), onClick = onOpenCheckIns, onLongPress = openMenu, colors = CheckInsColors)
             CoachWidget.Booking -> SessionBookingWidget(
                 profile = bookingProfile,
                 loadFailed = bookingLoadFailed,
@@ -516,7 +516,7 @@ fun AthletesScreen(
     if (showWidgetGallery) {
         com.vasilisneo.trackstar.ui.screens.main.workout.WidgetGallerySheet(
             hidden = CoachWidget.entries.filter { it in hidden }.map { w ->
-                com.vasilisneo.trackstar.ui.screens.main.workout.AddableWidget(w.key) {
+                com.vasilisneo.trackstar.ui.screens.main.workout.AddableWidget(w.key, half = w.resizable) {
                     setHidden(w, false)
                     if (hidden.size <= 1) showWidgetGallery = false
                 }

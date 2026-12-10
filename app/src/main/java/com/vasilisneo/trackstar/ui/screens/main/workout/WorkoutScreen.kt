@@ -1550,7 +1550,8 @@ private fun migratedHomeLayout(prefs: android.content.SharedPreferences): String
     return if (order.isEmpty()) "" else HomeLayout.normalized(order + HomeLayout.defaultRows).raw
 }
 
-internal data class AddableWidget(val id: String, val onAdd: () -> Unit)
+/** half: shown as a square tile, two to a row (the coach tab's Templates and Check-ins). */
+internal data class AddableWidget(val id: String, val half: Boolean = false, val onAdd: () -> Unit)
 
 // Add widget sheet — mirrors iOS's widgetGallerySheet: full height, X on the left, a large title
 // that scrolls up and hands over to a centered inline title, and the real Home cards — tap a card
@@ -1607,12 +1608,28 @@ internal fun WidgetGallerySheet(
                     Text("Add widget", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp).alpha(1f - collapse))
                 }
-                items(hidden, key = { it.id }) { w ->
-                    // A tap layer on top: cards with their own tap handling (Activity, Slopes,
-                    // Hiking) would otherwise swallow the tap and never be added.
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        card(w.id)
-                        Box(Modifier.matchParentSize().androidx_combinedClickable(onClick = { w.onAdd() }, onLongClick = {}))
+                // Half tiles two to a row; the rest one per row.
+                val rows = buildList<List<AddableWidget>> {
+                    var pending: AddableWidget? = null
+                    hidden.forEach { w ->
+                        if (!w.half) add(listOf(w))
+                        else if (pending == null) pending = w
+                        else { add(listOf(pending!!, w)); pending = null }
+                    }
+                    pending?.let { add(listOf(it)) }
+                }
+                items(rows, key = { r -> r.joinToString("+") { it.id } }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { w ->
+                            // A tap layer on top: cards with their own tap handling (Activity, Slopes,
+                            // Hiking) would otherwise swallow the tap and never be added.
+                            Box(modifier = Modifier.weight(1f)) {
+                                card(w.id)
+                                Box(Modifier.matchParentSize().androidx_combinedClickable(onClick = { w.onAdd() }, onLongClick = {}))
+                            }
+                        }
+                        // A half tile on its own keeps its half width.
+                        if (row.size == 1 && row[0].half) Spacer(Modifier.weight(1f))
                     }
                 }
                 if (hidden.isEmpty()) item {

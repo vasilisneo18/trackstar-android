@@ -73,16 +73,16 @@ enum class CoachWidget(override val key: String) : com.vasilisneo.trackstar.ui.s
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                           onLongPress: () -> Unit = {}) {
+                           onLongPress: () -> Unit = {}, colors: List<Color> = TemplatesColors) {
     // Framed like Home's Cardio and Activity tiles, at their height — so side by side it's square.
     // Long-press here too: the tile's own click would otherwise swallow it (no Rearrange / Remove).
     Box(
         modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))
             .combinedClickable(onClick = onClick, onLongClick = onLongPress).padding(10.dp)
     ) {
-        // The inner panel: a dark gradient with the icon faint in the corner.
+        // The inner panel: the tool's colour as a gradient, with the icon faint in the corner.
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2B2B), Color(0xFF1A1A1A))))) {
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(colors))) {
             Icon(icon, null, tint = Color.White.copy(alpha = 0.06f),
                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp).size(84.dp).rotate(-10f))
         }
@@ -100,6 +100,10 @@ internal fun CoachToolTile(title: String, icon: ImageVector, detail: String, onC
     }
 }
 private val Warning = Color(0xFFFF9F0A)
+
+// Each tool its own colour (Session booking is deep blue, Tests gold).
+internal val TemplatesColors = listOf(Color(0xFF4A2F7A), Color(0xFF22163D))
+internal val CheckInsColors = listOf(Color(0xFF14625E), Color(0xFF0B2F2E))
 
 /** Up to three clients behind this week, the most missed first; tap one to open them. */
 @Composable
