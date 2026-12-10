@@ -51,9 +51,16 @@ class CoachAvailabilityViewModelTest {
             }
             return ApiResult.Success(first!!)
         }
+        val reasons = mutableMapOf<String, String?>()
+        // Like the server: cancelling keeps it (marked); deleting an already-cancelled one removes it.
         override suspend fun deleteSlot(slotId: String, reason: String?): ApiResult<MessageResponse> {
             deleted.add(slotId)
-            slots.removeAll { it.id == slotId }
+            reasons[slotId] = reason
+            val i = slots.indexOfFirst { it.id == slotId }
+            if (i >= 0) {
+                if (slots[i].isCancelled) slots.removeAt(i)
+                else slots[i] = slots[i].copy(cancelled = true, cancelReason = reason)
+            }
             return ApiResult.Success(MessageResponse("ok"))
         }
         val updated = mutableListOf<Pair<String, CreateSlotRequest>>()
@@ -133,14 +140,38 @@ class CoachAvailabilityViewModelTest {
         assertEquals(1, repo.created[0].capacity)
     }
 
-    @Test fun `deleteSlot optimistically removes and calls the repo`() = runTest(dispatcher.scheduler) {
+    @Test fun `deleteSlot keeps the session, marked cancelled with the reason`() = runTest(dispatcher.scheduler) {
         val repo = FakeBookingRepo(listOf(slot("s1"), slot("s2")))
         val vm = vm(repo)
         advanceUntilIdle()
-        vm.deleteSlot("s1")
-        assertEquals(listOf("s2"), vm.slots.map { it.id })
+        vm.deleteSlot("s1", "  Sick ")
+        // At once, before the server answers.
+        assertEquals(listOf("s1", "s2"), vm.slots.map { it.id })
+        assertTrue(vm.slots.first { it.id == "s1" }.isCancelled)
+        assertEquals("Sick", vm.slots.first { it.id == "s1" }.cancelReason)
         advanceUntilIdle()
         assertTrue(repo.deleted.contains("s1"))
+        assertEquals("  Sick ", repo.reasons["s1"])
+        assertTrue(vm.slots.first { it.id == "s1" }.isCancelled)
+    }
+
+    @Test fun `removeCancelled takes it off the schedule`() = runTest(dispatcher.scheduler) {
+        val repo = FakeBookingRepo(listOf(slot("s1").copy(cancelled = true), slot("s2")))
+        val vm = vm(repo)
+        advanceUntilIdle()
+        vm.removeCancelled("s1")
+        assertEquals(listOf("s2"), vm.slots.map { it.id })
+        advanceUntilIdle()
+        assertEquals(listOf("s2"), repo.slots.map { it.id })
+    }
+
+    @Test fun `cancelled sessions don't count toward the day`() = runTest(dispatcher.scheduler) {
+        val today = java.time.LocalDate.now().toString()
+        val repo = FakeBookingRepo(listOf(slot("s1").copy(date = today, cancelled = true)))
+        val vm = vm(repo)
+        advanceUntilIdle()
+        assertEquals(0, vm.sessionCountOn(java.time.LocalDate.now()))
+        assertEquals(false, vm.hasSlots(java.time.LocalDate.now().dayOfWeek))
     }
 
     @Test fun `editSlot posts the update and refetches`() = runTest(dispatcher.scheduler) {
