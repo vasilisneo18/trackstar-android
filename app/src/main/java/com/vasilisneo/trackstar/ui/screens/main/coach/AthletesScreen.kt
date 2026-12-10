@@ -255,7 +255,6 @@ fun AthletesScreen(
             com.vasilisneo.trackstar.ui.components.IosContextMenu(
                 actions = buildList {
                     if (w == CoachWidget.Booking && bookingProfile?.setUp == true) {
-                        add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Open schedule", Icons.Filled.CalendarMonth, onClick = onShowAvailability))
                         add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Booking settings", Icons.Filled.Settings, onClick = { bookingSettings = true }))
                     }
                     add(com.vasilisneo.trackstar.ui.components.ContextMenuAction("Rearrange", Icons.Filled.OpenWith, onClick = {

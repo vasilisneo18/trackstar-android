@@ -257,7 +257,6 @@ fun SessionBookingWidget(
         }
         }
         TrackstarMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            MenuItem("Open schedule", Icons.Filled.CalendarMonth) { menu = false; onOpenSchedule() }
             MenuItem("Booking settings", Icons.Filled.Settings) { menu = false; onOpenSettings() }
         }
     }
