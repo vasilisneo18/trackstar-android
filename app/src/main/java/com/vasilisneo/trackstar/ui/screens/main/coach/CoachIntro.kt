@@ -20,20 +20,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vasilisneo.trackstar.data.api.ProfileResponse
 import com.vasilisneo.trackstar.ui.i18n.Text
 import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
 
 // What a coach with no athletes yet sees on the coach tab, instead of zeros and an empty roster:
 // a welcome with the one thing every coach needs (invite an athlete), then the widgets they choose
-// (none at first: Add widget). The team widgets show sample data until there are athletes.
+// (none at first: Add widget). The team widgets show empty until there are athletes.
 
 /** The top of the tab: what the tab is for, and Invite your first athlete. */
 @Composable
@@ -76,29 +74,11 @@ internal fun CoachAddWidgetsCard(onAdd: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** Needs attention / Team this week before there are athletes: sample data, faded, with a note. */
+/** Needs attention / Team this week before there are athletes: the real cards, empty. */
 @Composable
 internal fun CoachWidgetSample(widget: CoachWidget, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth()) {
-        Box(Modifier.alpha(0.5f)) {
-            when (widget) {
-                CoachWidget.TeamWeek -> TeamWeekWidget(planned = listOf(3, 2, 4, 3, 2, 1, 0), done = listOf(3, 2, 3, 0, 0, 0, 0), today = 3)
-                else -> NeedsAttentionWidget(items = SampleAttention, onAthleteClick = {}, onShowAll = {})
-            }
-        }
-        Text("Sample · fills in once your athletes train", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 5.dp))
+    when (widget) {
+        CoachWidget.TeamWeek -> TeamWeekWidget(planned = List(7) { 0 }, done = List(7) { 0 }, today = java.time.LocalDate.now().dayOfWeek.value - 1, modifier = modifier)
+        else -> NeedsAttentionWidget(items = emptyList(), onAthleteClick = {}, onShowAll = {}, modifier = modifier, noAthletes = true)
     }
 }
-
-private fun sampleAthlete(first: String, last: String) = ProfileResponse(
-    id = null, email = null, firstName = first, lastName = last, age = null, role = null, gender = null,
-    height = null, weight = null, targetWeight = null, country = null, coachName = null, coachingSince = null,
-)
-
-private val SampleAttention = listOf(
-    AthleteAttention(sampleAthlete("Maria", "Kyriakou"), missed = 2),
-    AthleteAttention(sampleAthlete("Nikos", "Pavlou"), missed = 1),
-    AthleteAttention(sampleAthlete("Elena", "Savva"), missed = 0),
-)

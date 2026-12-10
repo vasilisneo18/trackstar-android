@@ -108,6 +108,7 @@ internal fun NeedsAttentionWidget(
     onAthleteClick: (ProfileResponse) -> Unit,
     onShowAll: () -> Unit,
     modifier: Modifier = Modifier,
+    noAthletes: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WidgetFill)) {
         CoachWidgetHeader(
@@ -121,10 +122,11 @@ internal fun NeedsAttentionWidget(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
             ) {
-                Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF34C759), modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.CheckCircle, null, tint = if (noAthletes) Color.White.copy(alpha = 0.3f) else Color(0xFF34C759), modifier = Modifier.size(22.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Everyone's on track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("No missed sessions this week.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                    Text(if (noAthletes) "No athletes yet" else "Everyone's on track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(if (noAthletes) "Athletes who miss sessions show up here." else "No missed sessions this week.",
+                        fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
                 }
             }
         } else {
