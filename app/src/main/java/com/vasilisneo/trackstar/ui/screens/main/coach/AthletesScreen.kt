@@ -402,8 +402,7 @@ fun AthletesScreen(
                                 onSeeAll = onSeeAll,
                                 onAthleteClick = onAthleteClick,
                                 onAthleteLongClick = { athleteToRemove = it },
-                                // A little more room under the team before the widgets (20 in all, like iOS).
-                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
