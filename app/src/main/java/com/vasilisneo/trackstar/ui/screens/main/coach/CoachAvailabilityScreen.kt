@@ -64,6 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import java.time.LocalDate
+import com.vasilisneo.trackstar.ui.i18n.tr
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -229,20 +234,22 @@ fun CoachAvailabilityScreen(
     }
 
     if (showAdd) {
-        AddSlotSheet(
-            dayLabel = viewModel.selectedDay.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH),
+        SlotEditorSheet(
+            slot = null,
+            date = viewModel.selectedDate,
             onDismiss = { showAdd = false },
-            onAdd = { start, end, capacity, title, repeatWeeks ->
+            onSubmit = { start, end, capacity, title, repeatWeeks ->
                 viewModel.addSlot(start, end, capacity, title, null, repeatWeeks) { ok -> if (ok) showAdd = false }
             },
         )
     }
 
     editing?.let { slot ->
-        EditSlotSheet(
+        SlotEditorSheet(
             slot = slot,
+            date = runCatching { java.time.LocalDate.parse(slot.date) }.getOrDefault(viewModel.selectedDate),
             onDismiss = { editing = null },
-            onSave = { start, end, capacity, title ->
+            onSubmit = { start, end, capacity, title, _ ->
                 viewModel.editSlot(slot.id, slot.date, start, end, capacity, title) { ok -> if (ok) editing = null }
             },
         )
@@ -374,62 +381,6 @@ private fun ConfirmDialog(title: String, message: String, confirmText: String, o
 
 private fun SlotResponse.bookedByCount(): Int = capacity - remaining
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EditSlotSheet(
-    slot: SlotResponse,
-    onDismiss: () -> Unit,
-    onSave: (start: String, end: String, capacity: Int, title: String) -> Unit,
-) {
-    var start by remember { mutableStateOf(slot.startTime) }
-    var end by remember { mutableStateOf(slot.endTime) }
-    var endEdited by remember { mutableStateOf(true) } // existing session — keep the end unless it changes it
-    var capacity by remember { mutableIntStateOf(slot.capacity) }
-    var title by remember { mutableStateOf(slot.title ?: "") }
-    var pickStart by remember { mutableStateOf(false) }
-    var pickEnd by remember { mutableStateOf(false) }
-    // Capacity can't drop below the number of athletes already booked on this session.
-    val minCapacity = maxOf(1, slot.bookedByCount())
-
-    TrackstarBottomSheet(onDismissRequest = onDismiss, containerColor = com.vasilisneo.trackstar.ui.theme.TrackstarSurface) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.75f).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 24.dp).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(trf("Edit session · %s", prettyDate(slot.date)), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-
-            com.vasilisneo.trackstar.ui.components.AuthTextField(value = title, onValueChange = { title = it }, placeholder = "Session title, e.g. PT session")
-
-            FieldRow(label = "Start", value = displayTime(start), onClick = { pickStart = true })
-            FieldRow(label = "End", value = displayTime(end), onClick = { pickEnd = true })
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Capacity", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
-                StepperButton("−") { if (capacity > minCapacity) capacity-- }
-                Text("$capacity", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
-                StepperButton("+") { capacity++ }
-            }
-            Text(
-                if (minCapacity > 1) trf("%s already booked", minCapacity) else if (capacity == 1) "One-on-one session" else trf("Group session (%s spots)", capacity),
-                fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f),
-            )
-
-            Spacer(Modifier.weight(1f))
-            com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
-                text = "Save changes",
-                onClick = { onSave(start, end, capacity, title) },
-                enabled = start < end,
-            )
-            if (start >= end) Text("End time must be after start time", fontSize = 12.sp, color = Color(0xFFE5484D))
-        }
-    }
-
-    if (pickStart) TimePickerSheet(initial = start, onDismiss = { pickStart = false },
-        onPick = { start = it; end = nextEnd(it, end, endEdited); pickStart = false })
-    if (pickEnd) TimePickerSheet(initial = end, minExclusive = start, onDismiss = { pickEnd = false },
-        onPick = { end = it; endEdited = true; pickEnd = false })
-}
-
 @Composable
 private fun CoachSlotCard(
     title: String?,
@@ -537,72 +488,158 @@ private fun initials(name: String): String {
     }
 }
 
+/** How long a weekly session repeats. The backend makes at most 52. iOS: SlotEditorSheet.RepeatChoice. */
+private sealed class RepeatChoice {
+    data class Weeks(val n: Int) : RepeatChoice()
+    data object SixMonths : RepeatChoice()
+    data object EndOfYear : RepeatChoice()
+
+    /** How many sessions it makes, counting the first, from `date`. */
+    fun count(date: LocalDate): Int = when (this) {
+        is Weeks -> n
+        SixMonths -> 26
+        EndOfYear -> (java.time.temporal.ChronoUnit.DAYS.between(date, LocalDate.of(date.year, 12, 31)).toInt() / 7 + 1).coerceIn(1, 52)
+    }
+
+    val label: String get() = when (this) {
+        is Weeks -> trf("%s weeks", n)
+        SixMonths -> tr("6 months")
+        EndOfYear -> tr("Until the end of the year")
+    }
+
+    fun lastDate(date: LocalDate): LocalDate = date.plusWeeks((count(date) - 1).toLong())
+
+    companion object {
+        val all = listOf(Weeks(4), Weeks(8), Weeks(12), SixMonths, EndOfYear)
+    }
+}
+
+private fun slotDate(date: LocalDate, pattern: String): String =
+    date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH))
+
+/** Add or edit a coaching session: title, start / end, capacity and (new only) repeat weekly — for
+ *  4 / 8 / 12 weeks, 6 months or until the end of the year. The usual large title with an X; the
+ *  day sits under it and becomes "Every Thursday · until …" once it repeats. iOS: SlotEditorSheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddSlotSheet(
-    dayLabel: String,
+private fun SlotEditorSheet(
+    slot: SlotResponse?,
+    date: LocalDate,
     onDismiss: () -> Unit,
-    onAdd: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int) -> Unit,
+    onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int) -> Unit,
 ) {
-    var start by remember { mutableStateOf("09:00") }
-    var end by remember { mutableStateOf("10:00") }
-    var endEdited by remember { mutableStateOf(false) }
-    var capacity by remember { mutableIntStateOf(1) }
-    var title by remember { mutableStateOf("") }
+    val isEditing = slot != null
+    var start by remember { mutableStateOf(slot?.startTime ?: "09:00") }
+    var end by remember { mutableStateOf(slot?.endTime ?: "10:00") }
+    // An existing session keeps its end unless the start change would pass it.
+    var endEdited by remember { mutableStateOf(isEditing) }
+    var capacity by remember { mutableIntStateOf(slot?.capacity ?: 1) }
+    var title by remember { mutableStateOf(slot?.title ?: "") }
     var recurring by remember { mutableStateOf(false) }
-    var weeks by remember { mutableIntStateOf(8) }
-
+    var repeatChoice by remember { mutableStateOf<RepeatChoice>(RepeatChoice.Weeks(8)) }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
+    // Capacity can't drop below the number of athletes already booked on this session.
+    val minCapacity = maxOf(1, slot?.bookedByCount() ?: 0)
+    val valid = start < end
+    val repeatWeeks = if (recurring) repeatChoice.count(date) else 1
+    val navTitle = tr(if (isEditing) "Edit session" else "New session")
+    val subtitle = if (recurring) trf("Every %1\$s · until %2\$s", slotDate(date, "EEEE"), slotDate(repeatChoice.lastDate(date), "EEE, d MMM"))
+        else slotDate(date, "EEEE, d MMMM")
+
+    val scroll = rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val progress = (scroll.value / with(density) { 60.dp.toPx() }).coerceIn(0f, 1f)
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    TrackstarBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = com.vasilisneo.trackstar.ui.theme.TrackstarSurface) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.75f).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 24.dp).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(trf("New session · %s", dayLabel), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-
-            com.vasilisneo.trackstar.ui.components.AuthTextField(value = title, onValueChange = { title = it }, placeholder = "Session title, e.g. PT session")
-
-            FieldRow(label = "Start", value = displayTime(start), onClick = { pickStart = true })
-            FieldRow(label = "End", value = displayTime(end), onClick = { pickEnd = true })
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Capacity", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
-                StepperButton("−") { if (capacity > 1) capacity-- }
-                Text("$capacity", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
-                StepperButton("+") { capacity++ }
-            }
-            Text(if (capacity == 1) "One-on-one session" else trf("Group session (%s spots)", capacity),
-                fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
-
-            // Recurring: repeat this slot on the same weekday for N weeks.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Repeat weekly", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Same day & time each week", fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
+    TrackstarBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, dragHandle = null,
+        containerColor = com.vasilisneo.trackstar.ui.theme.TrackstarSurface) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 72.dp, bottom = 120.dp).padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Collapses into the top bar as the form scrolls.
+                Column(Modifier.alpha(1 - progress).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    androidx.compose.material3.Text(navTitle, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    androidx.compose.material3.Text(subtitle, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        color = if (recurring) TrackstarAccent else Color.White.copy(alpha = 0.55f))
                 }
-                Switch(
-                    checked = recurring, onCheckedChange = { recurring = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TrackstarAccent),
-                )
-            }
-            if (recurring) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(4, 8, 12).forEach { n ->
-                        WeeksChip(label = "$n weeks", selected = weeks == n, modifier = Modifier.weight(1f)) { weeks = n }
+
+                com.vasilisneo.trackstar.ui.components.AuthTextField(value = title, onValueChange = { title = it }, placeholder = "Session title, e.g. PT session")
+
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill)) {
+                    FieldRow(label = "Start", value = displayTime(start), onClick = { pickStart = true })
+                    SheetDivider()
+                    FieldRow(label = "End", value = displayTime(end), onClick = { pickEnd = true })
+                    SheetDivider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Capacity", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
+                            StepperButton("−") { if (capacity > minCapacity) capacity-- }
+                            Text("$capacity", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+                            StepperButton("+") { if (capacity < 50) capacity++ }
+                        }
+                        Text(
+                            if (minCapacity > 1) trf("%s already booked", minCapacity) else if (capacity == 1) "One-on-one session" else trf("Group session (%s spots)", capacity),
+                            fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f),
+                        )
                     }
                 }
+
+                if (!isEditing) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Repeat weekly", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            androidx.compose.material3.Text(trf("Every %s at the same time", slotDate(date, "EEEE")),
+                                fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
+                        }
+                        Switch(
+                            checked = recurring, onCheckedChange = { recurring = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TrackstarAccent),
+                        )
+                    }
+                    androidx.compose.animation.AnimatedVisibility(recurring) {
+                        Column {
+                            RepeatChoice.all.forEach { choice ->
+                                val on = choice == repeatChoice
+                                SheetDivider()
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth().clickable { repeatChoice = choice }.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        androidx.compose.material3.Text(choice.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                        androidx.compose.material3.Text(trf("%1\$s sessions · last on %2\$s", choice.count(date), slotDate(choice.lastDate(date), "EEE, d MMM")),
+                                            fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
+                                    }
+                                    Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                                        tint = if (on) TrackstarAccent else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(22.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!valid) Text("End time must be after start time", fontSize = 12.sp, color = Color(0xFFE5484D))
             }
 
-            Spacer(Modifier.weight(1f))
-            com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
-                text = if (recurring) trf("Add %s sessions", weeks) else "Add session",
-                onClick = { onAdd(start, end, capacity, title, if (recurring) weeks else 1) },
-                enabled = start < end,
-            )
-            if (start >= end) Text("End time must be after start time", fontSize = 12.sp, color = Color(0xFFE5484D))
+            // The usual top bar: X on the left, the title fading in once the large one scrolls away.
+            Box(Modifier.fillMaxWidth().background(com.vasilisneo.trackstar.ui.theme.TrackstarSurface.copy(alpha = progress))
+                .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+                GlassCircleIconButton(onClick = onDismiss, contentDescription = tr("Close"), icon = Icons.Filled.Close)
+                androidx.compose.material3.Text(navTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    modifier = Modifier.align(Alignment.Center).alpha(progress))
+            }
+
+            // The button floats over the form, which scrolls on underneath it.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 12.dp)) {
+                com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
+                    text = if (isEditing) tr("Save changes") else if (recurring) trf("Add %s sessions", repeatWeeks) else tr("Add session"),
+                    onClick = { onSubmit(start, end, capacity, title, repeatWeeks) },
+                    enabled = valid,
+                )
+            }
         }
     }
 
@@ -613,17 +650,8 @@ private fun AddSlotSheet(
 }
 
 @Composable
-private fun WeeksChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) TrackstarAccent else Color.White.copy(alpha = 0.08f))
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-    ) {
-        Text(label, color = if (selected) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    }
+private fun SheetDivider() {
+    Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -670,7 +698,7 @@ private fun nextEnd(newStart: String, end: String, endEdited: Boolean): String =
 private fun FieldRow(label: String, value: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardFill).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Text(label, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
         Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
