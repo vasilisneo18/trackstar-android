@@ -608,8 +608,6 @@ internal fun DayTabPill(
     activeWidth: Dp,
     inactiveWidth: Dp,
     onClick: () -> Unit,
-    // Booking: the date too — "Friday 25" when open, the number under each letter.
-    dayOfMonth: Int? = null,
 ) {
     // Width + fill animate together on a day change: the pill expands to `activeWidth` (showing
     // the full name, revealed from the centre as the frame grows) or contracts to the letter chip.
@@ -624,25 +622,17 @@ internal fun DayTabPill(
             modifier = Modifier
                 .width(width)
                 // iOS is 36pt; a touch taller here (40dp) reads better at Android densities.
-                .height(if (dayOfMonth != null) 44.dp else 40.dp)
+                .height(40.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(bg)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            val color = if (isActive) Color.White else Color.White.copy(alpha = 0.45f)
-            when {
-                dayOfMonth == null -> Text(
-                    if (isActive) day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else dayShortLabel(day),
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = color,
-                )
-                isActive -> Text("${day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} $dayOfMonth",
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = color)
-                else -> androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(dayShortLabel(day), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = color, lineHeight = 12.sp)
-                    Text("$dayOfMonth", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = color, lineHeight = 15.sp)
-                }
-            }
+            Text(
+                if (isActive) day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else dayShortLabel(day),
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                color = if (isActive) Color.White else Color.White.copy(alpha = 0.45f),
+            )
         }
         if (hasExercises && !isActive) {
             Box(
