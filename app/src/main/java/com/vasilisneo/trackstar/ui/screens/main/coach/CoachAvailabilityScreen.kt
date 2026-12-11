@@ -670,17 +670,19 @@ private fun SlotEditorSheet(
                     }
                 }
 
-                // M T W T F S S, Monday first; at least one stays on.
+                // M T W T F S S, Monday first; at least one stays on. Days earlier in the week than the
+                // schedule's day need Repeat weekly (they'd only start next week).
                 if (!isEditing) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill)
                     .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Days", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         java.time.DayOfWeek.entries.forEach { day ->
                             val on = day.value in days
+                            val earlier = !recurring && day.value < date.dayOfWeek.value
                             Box(
-                                Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                                Modifier.weight(1f).height(40.dp).alpha(if (earlier) 0.3f else 1f).clip(CircleShape)
                                     .background(if (on) TrackstarAccent else Color.White.copy(alpha = 0.08f))
-                                    .clickable { days = if (on) (if (days.size > 1) days - day.value else days) else days + day.value }
+                                    .clickable(enabled = !earlier) { days = if (on) (if (days.size > 1) days - day.value else days) else days + day.value }
                                     .semantics { contentDescription = day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH); selected = on },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -689,7 +691,11 @@ private fun SlotEditorSheet(
                             }
                         }
                     }
-                    Text(if (onlyOwnDay) "Pick more days to add it on each of them" else "One session on each day you picked",
+                    Text(when {
+                            !onlyOwnDay -> "One session on each day you picked"
+                            !recurring && date.dayOfWeek.value > 1 -> "Pick later days, or turn on Repeat weekly for any day"
+                            else -> "Pick more days to add it on each of them"
+                        },
                         fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
                 }
 
@@ -701,7 +707,11 @@ private fun SlotEditorSheet(
                                 fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
                         }
                         Switch(
-                            checked = recurring, onCheckedChange = { recurring = it },
+                            checked = recurring, onCheckedChange = { on ->
+                                recurring = on
+                                // Earlier days only exist as repeats.
+                                if (!on) days = days.filter { it >= date.dayOfWeek.value }.toSet().ifEmpty { setOf(date.dayOfWeek.value) }
+                            },
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = TrackstarAccent),
                         )
                     }
