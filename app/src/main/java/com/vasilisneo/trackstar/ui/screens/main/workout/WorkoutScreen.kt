@@ -34,6 +34,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1528,7 +1530,19 @@ internal fun WidgetGallerySheet(
     onDismiss: () -> Unit,
     card: @Composable (String) -> Unit,
 ) {
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Locked like the exercise picker: no swipe/scrim dismiss, only our X (which slides it down first).
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var allowHide by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || allowHide },
+    )
+    fun close() {
+        allowHide = true
+        scope.launch { sheetState.hide(); onDismiss() }
+    }
+    val navBarBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val collapse by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf {
@@ -1555,7 +1569,7 @@ internal fun WidgetGallerySheet(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp)
             ) {
-                GlassCircleIconButton(onClick = onDismiss, contentDescription = "Close", icon = Icons.Filled.Close)
+                GlassCircleIconButton(onClick = { close() }, contentDescription = "Close", icon = Icons.Filled.Close)
                 Text(
                     "Add widget", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1565,7 +1579,8 @@ internal fun WidgetGallerySheet(
             }
             androidx.compose.foundation.lazy.LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
+                // Clear the system navigation bar (3-button or gesture) as well as the usual 40.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp + navBarBottom),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f)
             ) {
