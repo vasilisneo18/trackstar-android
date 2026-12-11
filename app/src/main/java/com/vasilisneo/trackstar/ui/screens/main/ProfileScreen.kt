@@ -412,7 +412,7 @@ private fun CoachCard(name: String, coachingSince: String?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.10f)).padding(16.dp),
+            .clip(RoundedCornerShape(20.dp)).background(CardSurface).padding(16.dp),
     ) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
             Text(initialsFrom(name), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TrackstarAccent)
