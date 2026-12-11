@@ -211,8 +211,11 @@ fun AppSettingsScreen(onBackClick: () -> Unit = {}) {
                 }
                 SettingsRowDivider()
                 SettingsToggleRow(Icons.Filled.VolumeUp, "Rest Timer Sound", restTimerSound) { restTimerSound = it }
-                SettingsRowDivider()
-                LanguageRow()
+                // Hidden while Greek is switched off (see I18n.GREEK_ENABLED).
+                if (com.vasilisneo.trackstar.ui.i18n.I18n.GREEK_ENABLED) {
+                    SettingsRowDivider()
+                    LanguageRow()
+                }
             }
         }
     }

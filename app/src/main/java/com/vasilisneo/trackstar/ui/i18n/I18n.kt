@@ -23,6 +23,12 @@ enum class AppLanguage(val code: String, val displayName: String) {
 }
 
 object I18n {
+    /** Greek is switched off until its translations catch up (new screens since Nov 2026 are
+     *  English only). While off, the app is English for everyone — whatever the phone's language
+     *  or an earlier pick — and App Settings hides the Language row. Turn it back on here and in
+     *  res/xml/locales_config.xml. */
+    const val GREEK_ENABLED = false
+
     private const val PREFS = "trackstar_prefs"
     private const val KEY = "appLanguage"
 
@@ -37,7 +43,7 @@ object I18n {
 
     /** Language code in effect: "en" or "el". */
     val effectiveCode: String
-        get() = when (selected) {
+        get() = if (!GREEK_ENABLED) "en" else when (selected) {
             AppLanguage.SYSTEM -> if (systemLocale.language == "el") "el" else "en"
             else -> selected.code
         }
@@ -50,7 +56,8 @@ object I18n {
     fun init(context: Context) {
         appContext = context.applicationContext
         val saved = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        selected = AppLanguage.entries.firstOrNull { it.code == saved } ?: AppLanguage.SYSTEM
+        selected = if (!GREEK_ENABLED) AppLanguage.EN
+            else AppLanguage.entries.firstOrNull { it.code == saved } ?: AppLanguage.SYSTEM
         Locale.setDefault(locale)
     }
 

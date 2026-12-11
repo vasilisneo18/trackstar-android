@@ -3,5 +3,6 @@
      Language). The UI strings themselves live in assets/i18n — see ui/i18n/I18n.kt. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
-    <locale android:name="el" />
+    <!-- Greek is off for now (I18n.GREEK_ENABLED); put it back with:
+    <locale android:name="el" /> -->
 </locale-config>
