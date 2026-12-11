@@ -111,6 +111,8 @@ object BookingProfileStore {
     val loadFailed: StateFlow<Boolean> = _loadFailed
 
     suspend fun load() {
+        // The last one we saw first, so the widget doesn't paint the plain card and then swap.
+        if (_profile.value == null) repo.cachedBookingProfile()?.let { _profile.value = it }
         when (val r = repo.bookingProfile()) {
             is ApiResult.Success -> { _profile.value = r.data; _loadFailed.value = false }
             is ApiResult.Error -> _loadFailed.value = _profile.value == null

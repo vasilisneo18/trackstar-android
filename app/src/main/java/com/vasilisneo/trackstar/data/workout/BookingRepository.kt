@@ -16,11 +16,22 @@ open class BookingRepository {
     private val api = NetworkClient.bookingApi
 
     // Coach — booking setup
+    // Cached (and refreshed by every save) so the coach tab paints the booking widget as it is —
+    // cover photo and all — instead of the plain one first.
     open suspend fun bookingProfile(): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
-        apiCall { api.bookingProfile() }
+        cachedRead("bookingProfile") { apiCall { api.bookingProfile() } }
+
+    open suspend fun cachedBookingProfile(): com.vasilisneo.trackstar.data.api.BookingProfile? = cachePeek("bookingProfile")
+
+    // A saved change refreshes the cache too. Not cachedRead: offline, a save must fail, not return
+    // the cached profile as if it had worked.
+    private suspend fun rememberProfile(r: ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile>) {
+        val data = (r as? ApiResult.Success)?.data ?: return
+        cachedRead("bookingProfile") { ApiResult.Success(data) }
+    }
 
     open suspend fun saveBookingProfile(update: com.vasilisneo.trackstar.data.api.BookingProfileUpdate): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
-        apiCall { api.saveBookingProfile(update.copy(timeZone = java.util.TimeZone.getDefault().id)) }
+        apiCall { api.saveBookingProfile(update.copy(timeZone = java.util.TimeZone.getDefault().id)) }.also { rememberProfile(it) }
 
     // Cached so Home's Book card paints the coach's own card (cover photo) at once, not the plain one.
     open suspend fun coachBookingProfile(): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
@@ -55,10 +66,10 @@ open class BookingRepository {
         apiCall { api.restoreSlot(slotId) }
 
     open suspend fun addClosure(request: com.vasilisneo.trackstar.data.api.BookingClosureRequest): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
-        apiCall { api.addClosure(request) }
+        apiCall { api.addClosure(request) }.also { rememberProfile(it) }
 
     open suspend fun removeClosure(closureId: String): ApiResult<com.vasilisneo.trackstar.data.api.BookingProfile> =
-        apiCall { api.removeClosure(closureId) }
+        apiCall { api.removeClosure(closureId) }.also { rememberProfile(it) }
 
     // Athlete
     open suspend fun availableSlots(includeCancelled: Boolean = false): ApiResult<List<SlotResponse>> =

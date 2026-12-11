@@ -71,7 +71,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
 import androidx.compose.material3.TextButton
@@ -159,6 +158,12 @@ fun AthletesScreen(
     val athletes = viewModel.athletes
     /** No athletes yet (and the roster has loaded): the welcome and Get started instead of the team. */
     val newCoach = athletes.isEmpty() && !viewModel.isLoading
+    /** First load with nothing cached: the roster isn't in yet. */
+    val rosterLoading = viewModel.isLoading && athletes.isEmpty()
+    // They fade in rather than pop.
+    val appear: androidx.compose.foundation.lazy.LazyItemScope.() -> Modifier = {
+        Modifier.animateItem(fadeInSpec = tween(250), placementSpec = null, fadeOutSpec = null)
+    }
     var athleteToRemove by remember { mutableStateOf<ProfileResponse?>(null) }
     // Quick info occupies a fixed slice of the screen height regardless of how little it contains.
     val quickInfoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp
@@ -173,6 +178,10 @@ fun AthletesScreen(
     val widgetLayout = remember(layoutRaw) { CoachWidget.parse(layoutRaw) }
     var hiddenRaw by remember { mutableStateOf(prefs.getString("coachHiddenWidgets", null) ?: "") }
     val hidden = remember(hiddenRaw) { hiddenRaw.split(",").mapNotNull { k -> CoachWidget.entries.firstOrNull { it.key == k } }.toSet() }
+    /** The widgets wait for the roster and the booking setup, so they paint once, in their place and
+     *  with the coach's own booking card — not the plain one below a spinner that then moves down. */
+    val widgetsReady = !rosterLoading &&
+        (bookingProfile != null || bookingLoadFailed || CoachWidget.Booking in hidden)
     fun setHidden(w: CoachWidget, hide: Boolean) {
         val set = if (hide) hidden + w else hidden - w
         hiddenRaw = CoachWidget.entries.filter { it in set }.joinToString(",") { it.key }
@@ -358,8 +367,9 @@ fun AthletesScreen(
                         ) {
                             if (newCoach) {
                                 CoachWelcomeIntro(onInvite = onAddAthlete)
+                            } else if (rosterLoading) {
+                                // Nothing cached yet: keep the space, the roster fills it.
                             } else if (athletes.isEmpty()) {
-                                // Still loading the roster: the standalone block.
                                 if (showAvailability) {
                                     CoachQuickInfoCard(
                                         next = viewModel.nextUpcomingSession,
@@ -404,17 +414,13 @@ fun AthletesScreen(
                     }
 
 
-                    if (viewModel.isLoading && athletes.isEmpty()) {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = TrackstarAccent)
-                            }
-                        }
+                    if (rosterLoading) {
+                        // No spinner: the page appears once, below.
                     } else if (athletes.isEmpty()) {
                         item { com.vasilisneo.trackstar.ui.components.OfflineBanner() }
                         // No widgets yet: say what they're for and how to add them.
                         if (CoachWidget.entries.none(::isShown) && !rearranging) item(key = "add-widgets") {
-                            CoachAddWidgetsCard(onAdd = { showWidgetGallery = true }, modifier = Modifier.padding(horizontal = 16.dp))
+                            CoachAddWidgetsCard(onAdd = { showWidgetGallery = true }, modifier = Modifier.padding(horizontal = 16.dp).then(appear()))
                         }
                     } else {
                         item {
@@ -422,14 +428,14 @@ fun AthletesScreen(
                                 com.vasilisneo.trackstar.ui.components.OfflineBanner()
                             }
                         }
-                        item {
+                        item(key = "team") {
                             TeamCard(
                                 athletes = athletes,
                                 summaries = viewModel.weeklySummaries,
                                 onSeeAll = onSeeAll,
                                 onAthleteClick = onAthleteClick,
                                 onAthleteLongClick = { athleteToRemove = it },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp).then(appear()),
                             )
                         }
                     }
@@ -438,18 +444,18 @@ fun AthletesScreen(
                     if (rearranging) item(key = "rearrange-hint") {
                         com.vasilisneo.trackstar.ui.screens.main.workout.RearrangeHint(Modifier.padding(horizontal = 16.dp))
                     }
-                    widgetLayout.rows.forEachIndexed { index, row ->
+                    if (widgetsReady) widgetLayout.rows.forEachIndexed { index, row ->
                         val shown = row.filter(::isShown)
                         if (shown.size == 2) item(key = "w-${shown[0].key}-${shown[1].key}") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).then(appear())) {
                                 shown.forEachIndexed { i, w -> coachWidgetCell(w, index * 2 + i, Modifier.weight(1f)) }
                             }
                         } else if (shown.size == 1) item(key = "w-${shown[0].key}") {
-                            coachWidgetCell(shown[0], index * 2, Modifier.padding(horizontal = 16.dp))
+                            coachWidgetCell(shown[0], index * 2, Modifier.padding(horizontal = 16.dp).then(appear()))
                         }
                     }
-                    if (hidden.isNotEmpty() && !rearranging && CoachWidget.entries.any(::isShown)) item(key = "add-widget") {
-                        Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                    if (widgetsReady && hidden.isNotEmpty() && !rearranging && CoachWidget.entries.any(::isShown)) item(key = "add-widget") {
+                        Box(Modifier.fillMaxWidth().padding(top = 6.dp).then(appear()), contentAlignment = Alignment.Center) {
                             com.vasilisneo.trackstar.ui.screens.main.workout.AddWidgetButton(onClick = { showWidgetGallery = true })
                         }
                     }

@@ -154,6 +154,8 @@ class AthletesViewModel(
     }
 
     private fun fetchUpcomingSession() {
+        // Its own request, so the booking widget isn't waiting on the slots.
+        viewModelScope.launch { BookingProfileStore.load() }
         viewModelScope.launch {
             // Cached slots first, then network — same instant-paint reasoning as the roster.
             if (nextUpcomingSession == null) {
@@ -162,7 +164,6 @@ class AthletesViewModel(
             val slots = (bookingRepo.mySlots() as? ApiResult.Success)?.data.orEmpty()
             nextUpcomingSession = pickUpcoming(slots)
             coachSlots = slots
-            BookingProfileStore.load()
         }
     }
 
