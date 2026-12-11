@@ -13,9 +13,9 @@ _iOS 1.3.0 parity: coaching, booking and diet. Before release, update the Play d
 Health Connect weight (READ/WRITE_WEIGHT) and the health foreground service type (Cardio's
 recording notification). Release notes for the store: below._
 
-**Play release notes (en-US, 405/500):**
+**Play release notes (en-US, 443/500):**
 ```
-• Session booking: athletes book from Home
+• Session booking: add sessions on several days at once; athletes book from Home
 • New coach tab with widgets
 • Tests & challenges for your athletes
 • Diet: food search, barcode scan, import a plan from a PDF or photo
@@ -32,6 +32,7 @@ recording notification). Release notes for the store: below._
   coach's cover and the day's booked sessions, turned on by itself the first time a
   client's coach takes bookings. Cancellation reasons, closed days, Restore session,
   cancelled sessions kept on both schedules, past days shown as Completed; booking pushes.
+  Add a session on several days of the week at once; the open day's date under the day tabs.
 - **Coach tab widgets** — Needs attention, Team this week, Templates, Check-ins, Tests and
   Session booking; rearrange / remove / Add widget; a start for coaches with no athletes;
   Add athlete in the top bar.
