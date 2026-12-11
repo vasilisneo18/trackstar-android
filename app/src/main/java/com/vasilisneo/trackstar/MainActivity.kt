@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
         // app (mirrors MasterCoordinator.start() on iOS), otherwise start at Landing.
         val startDestination = if (TokenStore(this).isLoggedIn) "main" else "landing"
         val activityDemo = if (BuildConfig.DEBUG) intent.getStringExtra("activityDemo") else null
+        // Debug: store screenshots force a plan (GOLD for the coach tab) on the demo accounts.
+        if (BuildConfig.DEBUG) intent.getStringExtra("demoPlan")?.let { com.vasilisneo.trackstar.data.billing.BillingManager.forceDemoPlan(it) }
         // Debug: the demo workout inside the real app (minimize / mini-bar / discard checks).
         if (activityDemo == "sessionInApp" && savedInstanceState == null) {
             com.vasilisneo.trackstar.data.workout.ActiveWorkout.session = com.vasilisneo.trackstar.ui.screens.main.activity.demoSessionViewModel()

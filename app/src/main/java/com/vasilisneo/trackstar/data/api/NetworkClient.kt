@@ -16,8 +16,9 @@ import java.util.concurrent.TimeUnit
 // plans, sessions) get wired.
 object NetworkClient {
 
-    // Trailing slash required so relative @POST paths resolve under /api/.
-    private const val BASE_URL = "https://api.trackstar.fitness/api/"
+    // Trailing slash required so relative @POST paths resolve under /api/. Production, except in a
+    // debug build made with -PapiBaseUrl (store screenshots against a local demo backend).
+    private val BASE_URL = com.vasilisneo.trackstar.BuildConfig.API_BASE_URL
 
     // Exposed so TokenAuthenticator can build its own bare Retrofit for /auth/refresh.
     val baseUrl: String get() = BASE_URL

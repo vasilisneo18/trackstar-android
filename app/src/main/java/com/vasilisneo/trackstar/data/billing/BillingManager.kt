@@ -71,6 +71,15 @@ object BillingManager {
     var isConfigured: Boolean = false
         private set
 
+    // Debug builds only: a plan forced for store screenshots (adb … --es demoPlan GOLD), kept even
+    // when RevenueCat reports the demo account's real (free) entitlements.
+    private var demoPlan: AppPlan? = null
+    fun forceDemoPlan(name: String) {
+        if (!com.vasilisneo.trackstar.BuildConfig.DEBUG) return
+        demoPlan = AppPlan.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return
+        _currentPlan.value = demoPlan!!
+    }
+
     /** The plan seen last time, so the launch splash has its colour before RevenueCat answers. */
     private var prefs: android.content.SharedPreferences? = null
     val lastKnownPlan: AppPlan
@@ -140,7 +149,7 @@ object BillingManager {
 
     // Push the plan, its store-management URL, and its expiry from a CustomerInfo into the flows.
     private fun applyCustomerInfo(info: CustomerInfo) {
-        val plan = planFrom(info)
+        val plan = demoPlan ?: planFrom(info)
         _currentPlan.value = plan
         prefs?.edit()?.putString("lastKnownPlan", plan.name)?.apply()
         _managementUrl.value = info.managementURL?.toString()

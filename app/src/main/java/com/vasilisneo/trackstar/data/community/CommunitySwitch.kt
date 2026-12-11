@@ -18,7 +18,7 @@ object CommunitySwitch {
     private const val URL = "https://trackstar.fitness/community/config.json"
     private const val KEY = "communityEnabled"
 
-    private val _enabled = MutableStateFlow(BuildConfig.DEBUG)
+    private val _enabled = MutableStateFlow((BuildConfig.DEBUG && !BuildConfig.STORE_SHOTS))
     val enabled: StateFlow<Boolean> = _enabled
     private var prefs: android.content.SharedPreferences? = null
     private data class Config(val enabled: Boolean)
@@ -26,7 +26,7 @@ object CommunitySwitch {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("trackstar_prefs", Context.MODE_PRIVATE)
-        if (!BuildConfig.DEBUG) _enabled.value = prefs?.getBoolean(KEY, false) ?: false
+        if (!(BuildConfig.DEBUG && !BuildConfig.STORE_SHOTS)) _enabled.value = prefs?.getBoolean(KEY, false) ?: false
     }
 
     /** Refreshes the switch (call when the app opens and comes back). */
@@ -39,6 +39,6 @@ object CommunitySwitch {
             }.getOrNull()
         } ?: return
         prefs?.edit()?.putBoolean(KEY, config.enabled)?.apply()
-        if (!BuildConfig.DEBUG) _enabled.value = config.enabled
+        if (!(BuildConfig.DEBUG && !BuildConfig.STORE_SHOTS)) _enabled.value = config.enabled
     }
 }

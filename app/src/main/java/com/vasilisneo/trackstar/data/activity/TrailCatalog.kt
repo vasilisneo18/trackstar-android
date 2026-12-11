@@ -78,7 +78,7 @@ object TrailCatalog {
 
     /** Remote switch (trails/config.json): the Hiking card, trail browser and trail overlays show
      *  only when on. Remembered between launches; debug builds always show them. */
-    private val _enabled = MutableStateFlow(com.vasilisneo.trackstar.BuildConfig.DEBUG)
+    private val _enabled = MutableStateFlow((com.vasilisneo.trackstar.BuildConfig.DEBUG && !com.vasilisneo.trackstar.BuildConfig.STORE_SHOTS))
     val enabled: StateFlow<Boolean> = _enabled
     private var prefs: android.content.SharedPreferences? = null
     private data class Config(val enabled: Boolean)
@@ -106,7 +106,7 @@ object TrailCatalog {
     fun init(context: Context) {
         cacheDir = File(context.cacheDir, "TrailCatalog-v2").apply { mkdirs() }
         prefs = context.getSharedPreferences("trackstar_prefs", Context.MODE_PRIVATE)
-        if (!com.vasilisneo.trackstar.BuildConfig.DEBUG) _enabled.value = prefs?.getBoolean("trailsEnabled", false) ?: false
+        if (!(com.vasilisneo.trackstar.BuildConfig.DEBUG && !com.vasilisneo.trackstar.BuildConfig.STORE_SHOTS)) _enabled.value = prefs?.getBoolean("trailsEnabled", false) ?: false
         // filesDir (not cache), so the system doesn't purge a pack before a hike.
         packDir = File(context.filesDir, "TrailPacks").apply { mkdirs() }
         _downloaded.value = packDir.listFiles()?.filter { it.name.endsWith(".json") }?.map { it.name.removeSuffix(".json") }?.toSet() ?: emptySet()
@@ -122,7 +122,7 @@ object TrailCatalog {
             }.getOrNull()
         } ?: return
         prefs?.edit()?.putBoolean("trailsEnabled", config.enabled)?.apply()
-        if (!com.vasilisneo.trackstar.BuildConfig.DEBUG) _enabled.value = config.enabled
+        if (!(com.vasilisneo.trackstar.BuildConfig.DEBUG && !com.vasilisneo.trackstar.BuildConfig.STORE_SHOTS)) _enabled.value = config.enabled
     }
 
     suspend fun loadCountries() {

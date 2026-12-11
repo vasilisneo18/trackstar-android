@@ -68,6 +68,8 @@ android {
         buildConfigField("String", "REVENUECAT_API_KEY", "\"$revenueCatApiKey\"")
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleServerClientId\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://api.trackstar.fitness/api/\"")
+        buildConfigField("boolean", "STORE_SHOTS", "false")
     }
 
     signingConfigs {
@@ -82,6 +84,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Store screenshots run against a local demo backend: ./gradlew installDebug
+            // -PapiBaseUrl=http://localhost:8099/api/ (with adb reverse tcp:8099 tcp:8099).
+            // Release builds always use production.
+            (project.findProperty("apiBaseUrl") as String?)?.let {
+                buildConfigField("String", "API_BASE_URL", "\"$it\"")
+            }
+            // -PstoreShots: debug builds follow the remote switches (Community, trails) like a
+            // store build, instead of always showing them.
+            if (project.hasProperty("storeShots")) buildConfigField("boolean", "STORE_SHOTS", "true")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
