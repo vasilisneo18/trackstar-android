@@ -15,6 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.vasilisneo.trackstar.ui.theme.trackstarBackground
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
@@ -482,4 +491,256 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
  *  card asks again the next time it appears. */
 private fun <I> androidx.activity.result.ActivityResultLauncher<I>.launchIfAttached(input: I) {
     try { launch(input) } catch (_: IllegalStateException) { }
+}
+
+// MARK: - Details sheet (tap Steps on Home)
+
+private enum class StepsScale(val label: String) { Week("Week"), Month("Month"), Year("Year") }
+
+/** Steps for any week, month or year (‹ › step back and forward), with a bar chart, the total, the
+ *  daily average and the best day (best month for a year). Mirrors iOS StepsDetailSheet. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun StepsDetailSheet(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val health = remember { HealthConnectManager(context) }
+    val scope = rememberCoroutineScope()
+    // Locked like the other full sheets: only the X closes it (sliding it down first).
+    var allowHide by remember { mutableStateOf(false) }
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || allowHide },
+    )
+    fun close() {
+        allowHide = true
+        scope.launch { sheetState.hide(); onClose() }
+    }
+
+    var scale by remember { mutableStateOf(StepsScale.Week) }
+    /** 0 = the current week / month / year, -1 the one before, and so on. */
+    var offset by remember { mutableStateOf(0) }
+    var buckets by remember { mutableStateOf<List<Pair<LocalDate, Int>>>(emptyList()) }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    var granted by remember { mutableStateOf(true) }
+    val byMonth = scale == StepsScale.Year
+    val today = LocalDate.now()
+
+    val range: Pair<LocalDate, LocalDate> = when (scale) {
+        StepsScale.Week -> today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            .plusWeeks(offset.toLong()).let { it to it.plusWeeks(1) }
+        StepsScale.Month -> today.withDayOfMonth(1).plusMonths(offset.toLong()).let { it to it.plusMonths(1) }
+        StepsScale.Year -> today.withDayOfYear(1).plusYears(offset.toLong()).let { it to it.plusYears(1) }
+    }
+    LaunchedEffect(scale, offset) {
+        selected = null
+        granted = health.isAvailable && health.hasStepsPermission()
+        buckets = health.stepBuckets(range.first, range.second, byMonth)
+    }
+
+    val rangeTitle = when {
+        scale == StepsScale.Week && offset == 0 -> "This week"
+        scale == StepsScale.Week && offset == -1 -> "Last week"
+        scale == StepsScale.Month && offset == 0 -> "This month"
+        scale == StepsScale.Month && offset == -1 -> "Last month"
+        scale == StepsScale.Year && offset == 0 -> "This year"
+        scale == StepsScale.Year && offset == -1 -> "Last year"
+        scale == StepsScale.Week -> {
+            val last = range.second.minusDays(1)
+            val f = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+            "${range.first.format(DateTimeFormatter.ofPattern(if (range.first.year == last.year) "d MMM" else "d MMM yyyy", Locale.ENGLISH))} – ${last.format(f)}"
+        }
+        scale == StepsScale.Month -> range.first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+        else -> range.first.year.toString()
+    }
+    val total = buckets.sumOf { it.second }
+    // Only days up to today count towards the average (future days would drag it down).
+    val dailyAverage = if (byMonth) {
+        val end = minOf(today.plusDays(1), range.second)
+        val days = java.time.temporal.ChronoUnit.DAYS.between(range.first, end).coerceAtLeast(1)
+        (total / days).toInt()
+    } else buckets.count { !it.first.isAfter(today) }.let { if (it == 0) 0 else total / it }
+    val best = buckets.maxByOrNull { it.second }?.takeIf { it.second > 0 }
+    fun label(d: LocalDate, wide: Boolean): String = d.format(DateTimeFormatter.ofPattern(when (scale) {
+        StepsScale.Year -> if (wide) "MMMM" else "MMMMM"
+        StepsScale.Month -> if (wide) "EEEE d MMM" else "d"
+        StepsScale.Week -> if (wide) "EEEE d MMM" else "EEEEE"
+    }, Locale.ENGLISH))
+
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val collapse = with(density) { (scroll.value / 60.dp.toPx()).coerceIn(0f, 1f) }
+    val navBarBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val accent = TrackstarAccent
+
+    com.vasilisneo.trackstar.ui.components.TrackstarBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        dragHandle = null,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f)
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                .trackstarBackground()
+        ) {
+            // Nav bar: X, centered inline title (fades in as the large title scrolls away), 44dp balance.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp)
+            ) {
+                com.vasilisneo.trackstar.ui.components.GlassCircleIconButton(onClick = { close() }, contentDescription = "Close",
+                    icon = androidx.compose.material.icons.Icons.Filled.Close)
+                Text("Steps", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f).alpha(collapse))
+                Spacer(Modifier.size(44.dp))
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 40.dp + navBarBottom)
+            ) {
+                Text("Steps", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.padding(top = 8.dp).alpha(1f - collapse))
+
+                // Chips rather than a segmented control so longer labels fit.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepsScale.entries.forEach { sc ->
+                        val on = scale == sc
+                        Text(sc.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (on) Color.White else Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) accent else Color.White.copy(alpha = 0.08f))
+                                .clickable { scale = sc; offset = 0 }.padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                }
+
+                // ‹ Last week › — back through earlier periods, forward up to the current one.
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    StepsPeriodButton(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", true) { offset -= 1 }
+                    Text(rangeTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    StepsPeriodButton(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next", offset < 0) { offset += 1 }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StepsStat("Total", total, Modifier.weight(1f))
+                    StepsStat("Daily average", dailyAverage, Modifier.weight(1f))
+                }
+
+                // No access, or nothing counting steps: what to do, instead of an empty chart.
+                if (!granted || (offset == 0 && total == 0)) {
+                    StepsHealthHint(granted, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(16.dp),
+                        available = health.isAvailable)
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(16.dp)
+                ) {
+                    val hit = selected?.let { buckets.getOrNull(it) }
+                    Text(if (hit != null) "${label(hit.first, true)} · ${"%,d".format(hit.second)}" else rangeTitle,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = if (hit != null) 0.7f else 0.5f))
+                    StepsBarChart(
+                        values = buckets.map { it.second },
+                        labels = buckets.mapIndexed { i, b ->
+                            // A month: every 5th day, so 31 labels don't crowd.
+                            if (scale == StepsScale.Month && (b.first.dayOfMonth - 1) % 5 != 0) "" else label(b.first, false)
+                        },
+                        average = if (byMonth) 0 else dailyAverage,
+                        selected = selected,
+                        accent = accent,
+                        onSelect = { selected = if (selected == it) null else it },
+                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                    )
+                }
+
+                if (best != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill).padding(16.dp)) {
+                        Text(if (byMonth) "Best month" else "Best day", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.6f))
+                        Spacer(Modifier.weight(1f))
+                        Text("${label(best.first, true)} · ${"%,d".format(best.second)}", fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepsPeriodButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.08f else 0.03f))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 0.85f else 0.2f), modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun StepsStat(title: String, value: Int, modifier: Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(CardFill).padding(16.dp)) {
+        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.45f))
+        Text("%,d".format(value), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+    }
+}
+
+/** Bars with a y axis (gridlines + k labels), labels under the bars, an optional dashed average
+ *  line, and tap-to-select (the others dim). */
+@Composable
+private fun StepsBarChart(values: List<Int>, labels: List<String>, average: Int, selected: Int?, accent: Color,
+                          onSelect: (Int) -> Unit, modifier: Modifier) {
+    val top = maxOf(values.maxOrNull() ?: 0, average, 1)
+    val axisMax = stepsAxisMax(top)
+    val ticks = stepsTicks(top)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val labelPx = with(density) { 10.sp.toPx() }
+    Canvas(modifier.pointerInput(values.size) {
+        detectTapGestures { pos ->
+            if (values.isEmpty()) return@detectTapGestures
+            val axisW = 34.dp.toPx()
+            val slot = (size.width - axisW) / values.size
+            val i = ((pos.x) / slot).toInt()
+            if (i in values.indices) onSelect(i)
+        }
+    }) {
+        if (values.isEmpty()) return@Canvas
+        val axisW = 34.dp.toPx()
+        val bottomH = 18.dp.toPx()
+        val plotW = size.width - axisW
+        val plotH = size.height - bottomH
+        fun y(v: Int) = plotH * (1f - v.toFloat() / axisMax)
+        val paint = android.graphics.Paint().apply { isAntiAlias = true; textSize = labelPx }
+        // Gridlines and the y labels on the right.
+        (listOf(0) + ticks).forEach { t ->
+            drawLine(Color.White.copy(alpha = 0.06f), Offset(0f, y(t)), Offset(plotW, y(t)), 1.dp.toPx())
+            paint.color = android.graphics.Color.argb(90, 255, 255, 255)
+            drawContext.canvas.nativeCanvas.drawText(kLabel(t), plotW + 6.dp.toPx(), y(t) + labelPx / 3, paint)
+        }
+        val slot = plotW / values.size
+        val barW = (slot * 0.6f).coerceAtMost(28.dp.toPx())
+        values.forEachIndexed { i, v ->
+            val x = slot * i + (slot - barW) / 2
+            val h = plotH - y(v)
+            val on = selected == null || selected == i
+            if (v > 0) drawRoundRect(accent.copy(alpha = if (on) 1f else 0.3f), topLeft = Offset(x, plotH - h),
+                size = Size(barW, h), cornerRadius = CornerRadius(minOf(4.dp.toPx(), barW / 2)))
+            val l = labels.getOrNull(i).orEmpty()
+            if (l.isNotEmpty()) {
+                paint.color = android.graphics.Color.argb(100, 255, 255, 255)
+                paint.textAlign = android.graphics.Paint.Align.CENTER
+                drawContext.canvas.nativeCanvas.drawText(l, x + barW / 2, size.height - 2.dp.toPx(), paint)
+                paint.textAlign = android.graphics.Paint.Align.LEFT
+            }
+        }
+        if (average > 0) drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, y(average)), Offset(plotW, y(average)), 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+    }
 }

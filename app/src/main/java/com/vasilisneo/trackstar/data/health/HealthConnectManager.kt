@@ -188,6 +188,26 @@ class HealthConnectManager(private val context: Context) {
         }.getOrDefault(List(7) { 0 })
     }
 
+    /** Steps per day (or per month) from [start] up to, not including, [end] — the Steps sheet's
+     *  week / month / year. Every bucket is listed, zero when there are no steps. */
+    suspend fun stepBuckets(start: LocalDate, end: LocalDate, byMonth: Boolean): List<Pair<LocalDate, Int>> {
+        val dates = generateSequence(start) { if (byMonth) it.plusMonths(1) else it.plusDays(1) }
+            .takeWhile { it.isBefore(end) }.toList()
+        val c = client ?: return dates.map { it to 0 }
+        if (dates.isEmpty() || !hasStepsPermission()) return dates.map { it to 0 }
+        return runCatching {
+            val buckets = c.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(
+                    metrics = setOf(StepsRecord.COUNT_TOTAL),
+                    timeRangeFilter = TimeRangeFilter.between(start.atStartOfDay(), end.atStartOfDay()),
+                    timeRangeSlicer = if (byMonth) Period.ofMonths(1) else Period.ofDays(1),
+                )
+            )
+            val totals = buckets.associate { it.startTime.toLocalDate() to (it.result[StepsRecord.COUNT_TOTAL]?.toInt() ?: 0) }
+            dates.map { it to (totals[it] ?: 0) }
+        }.getOrDefault(dates.map { it to 0 })
+    }
+
     // MARK: Weight
 
     /** Read + write body weight (the Weight widget saves weigh-ins and imports a smart scale's). */

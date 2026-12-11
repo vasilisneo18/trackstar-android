@@ -209,6 +209,7 @@ fun WorkoutScreen(
     // Weight & BMI progress: the card opens the progress page, + logs a weigh-in.
     val showWeightWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowWeight", true)
     var showWeightDetail by remember { mutableStateOf(false) }
+    var showStepsDetail by remember { mutableStateOf(false) }
     var showLogWeight by remember { mutableStateOf(false) }
     var recordActivityType by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.ActivityType?>(null) }
     // Cardio: the recorder is for a machine indoors (no GPS).
@@ -510,6 +511,7 @@ fun WorkoutScreen(
                     HomeWidget.Book -> onBookSession
                     HomeWidget.Diet -> onOpenDiet
                     HomeWidget.Weight -> { { showWeightDetail = true } }
+                    HomeWidget.Steps -> { { showStepsDetail = true } }
                     else -> { {} }
                 },
             ) { openMenu -> widgetView(w, half, openMenu) }
@@ -847,6 +849,7 @@ fun WorkoutScreen(
         onDismiss = { showCardioPicker = false },
     )
     if (showWeightDetail) com.vasilisneo.trackstar.ui.screens.main.weight.WeightDetailSheet { showWeightDetail = false }
+    if (showStepsDetail) com.vasilisneo.trackstar.ui.screens.main.StepsDetailSheet { showStepsDetail = false }
     if (showLogWeight) com.vasilisneo.trackstar.ui.screens.main.weight.LogWeightSheet { showLogWeight = false }
 
     if (showWidgetGallery) {
