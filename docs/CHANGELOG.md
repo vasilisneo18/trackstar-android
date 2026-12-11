@@ -8,7 +8,7 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
-## [31] (1.3.0) — 2026-12-11
+## [32] (1.3.0) — 2026-12-11
 _iOS 1.3.0 parity: coaching, booking and diet. Before release, update the Play declarations:
 Health Connect weight (READ/WRITE_WEIGHT) and the health foreground service type (Cardio's
 recording notification). Release notes for the store: below._
