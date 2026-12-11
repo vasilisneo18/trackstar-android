@@ -96,7 +96,7 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
         when {
             health.hasStepsPermission() -> granted = true
             preview -> loaded = true
-            else -> launcher.launch(health.permissions)
+            else -> launcher.launchIfAttached(health.permissions)
         }
     }
     LaunchedEffect(date, granted) {
@@ -304,7 +304,7 @@ fun WeeklyStepsCard(weekStart: LocalDate, modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         if (!health.isAvailable) return@LaunchedEffect
-        if (health.hasStepsPermission()) granted = true else launcher.launch(health.permissions)
+        if (health.hasStepsPermission()) granted = true else launcher.launchIfAttached(health.permissions)
     }
     LaunchedEffect(weekStart, granted) {
         if (granted) days = health.weeklySteps(weekStart)
@@ -395,7 +395,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
     ) { result -> granted = result.containsAll(health.permissions); if (!granted) loaded = true }
     LaunchedEffect(Unit) {
         if (!health.isAvailable) { loaded = true; return@LaunchedEffect }
-        if (health.hasStepsPermission()) granted = true else launcher.launch(health.permissions)
+        if (health.hasStepsPermission()) granted = true else launcher.launchIfAttached(health.permissions)
     }
     LaunchedEffect(date, granted) {
         if (granted) {
@@ -439,4 +439,11 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** The permission check above suspends; if the card leaves the screen meanwhile (a tab switch, the
+ *  Stats list re-laying out) its launcher is unregistered and launch() throws. Skip it then — the
+ *  card asks again the next time it appears. */
+private fun <I> androidx.activity.result.ActivityResultLauncher<I>.launchIfAttached(input: I) {
+    try { launch(input) } catch (_: IllegalStateException) { }
 }

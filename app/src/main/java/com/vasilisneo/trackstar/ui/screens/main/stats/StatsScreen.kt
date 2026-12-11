@@ -130,8 +130,9 @@ fun StatsScreen(
             item { SummaryRow(viewModel.allTimeCount, viewModel.thisMonthCount, viewModel.thisWeekCount) }
             item { CompletionCard(viewModel.completionRate) }
             if (viewModel.streak > 0) item { StreakCard(viewModel.streak) }
-            // Apple Health steps this week — free feature, shown to everyone.
-            item {
+            // Health Connect steps this week — free feature, shown to everyone. Keyed so the streak
+            // card appearing above it doesn't recreate it (that cancelled its permission request).
+            item(key = "weeklySteps") {
                 val weekStart = java.time.LocalDate.now()
                     .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 com.vasilisneo.trackstar.ui.screens.main.WeeklyStepsCard(weekStart = weekStart)
