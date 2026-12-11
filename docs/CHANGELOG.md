@@ -8,7 +8,59 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
+## [31] (1.3.0) — 2026-12-11
+_iOS 1.3.0 parity: coaching, booking and diet. Before release, update the Play declarations:
+Health Connect weight (READ/WRITE_WEIGHT) and the health foreground service type (Cardio's
+recording notification). Release notes for the store: below._
+
+**Play release notes (en-US, 405/500):**
+```
+• Session booking: athletes book from Home
+• New coach tab with widgets
+• Tests & challenges for your athletes
+• Diet: food search, barcode scan, import a plan from a PDF or photo
+• Weight & BMI with Health Connect
+• Cardio: treadmill, bike, rower, elliptical, stairs
+• Popular routes near you
+• Rearrange Home; Steps by week, month or year
+• Edit an exercise mid-workout
+• Choose which device to sign out
+```
+### Added
+- **Session booking** — Session booking widget on the coach tab with a setup (business,
+  gym, cover photo, rules, client alerts) and settings; clients' Book card on Home with the
+  coach's cover and the day's booked sessions, turned on by itself the first time a
+  client's coach takes bookings. Cancellation reasons, closed days, Restore session,
+  cancelled sessions kept on both schedules, past days shown as Completed; booking pushes.
+- **Coach tab widgets** — Needs attention, Team this week, Templates, Check-ins, Tests and
+  Session booking; rearrange / remove / Add widget; a start for coaches with no athletes;
+  Add athlete in the top bar.
+- **Tests and challenges** — coach tests and retests, results logged from Home.
+- **Diet** — food search + barcode scan (EAN/UPC) in Add meal, grams or portions; import a
+  diet plan from a PDF, photo, Word or text file; meal order and new meal types; AI Diet
+  Planner swipe decks + include my workout plan; new Diet card on Home.
+- **Weight & BMI widget** with Health Connect read / write.
+- **Cardio** — treadmill, bike, rower, elliptical, stairs (indoor, step counter).
+- **Popular routes**, rename an activity, drive trim / walk-run split (GPS only).
+- **Steps sheet** — tap Steps on Home for any week, month or year; the empty card says why
+  there are no steps and opens Samsung Health / Health Connect / Google Fit.
+- **Devices** — choose which device to sign out at the 3-device limit; Settings › Devices.
+- **Live session** — edit an exercise mid-session; asks about a workout left over 12 hours.
+
+### Changed
+- Home: rearrange by long-press and drag (replaces Pin); Add widget intros with sample
+  data; live cards on top; past days show only what happened.
+- Recorder: heading arrow, recenter above the card, collapsible card; Finish saves at once.
+- Coach tab paints once, in place (cached booking profile, no spinner).
+- Add widget sheet locked (X only) and clear of the system navigation bar.
+- Pull to refresh with the logo; launch text in the plan's colour; profile plan card.
+- **Community** behind the remote switch (trackstar.fitness/community/config.json), off.
+- **Greek** switched off (`I18n.GREEK_ENABLED`): English for everyone, Language row hidden,
+  `el` out of locales_config; Play notes English only.
+
 ### Fixed
+- Stats crashed when the Steps card asked for Health Connect access (the streak card
+  recreated it mid-request).
 - Recorder: "Finding GPS…" no longer sticks while standing still before Start (the 3 m
   distance filter held back the accurate fixes; now every fix is taken).
 - Maps blank in the Play build: fixed outside the app, by adding Play's app-signing SHA-1 to the

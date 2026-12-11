@@ -10,8 +10,8 @@
 //   --skip-tests     don't run the unit tests
 //
 // versionName is bumped by hand. versionCode is bumped here when Play already has that code. The
-// release notes come from the docs/CHANGELOG.md section for this versionName: the code blocks after
-// "en-US" and "el-GR". With a draft, the release goes live from Play Console → Production →
+// release notes come from the docs/CHANGELOG.md section for this versionName: the code block after
+// "en-US". With a draft, the release goes live from Play Console → Production →
 // "Edit release" → "Save and publish".
 //
 // The key lives outside the repo, in ~/.trackstar-keys (or $TRACKSTAR_KEYS):
@@ -30,7 +30,8 @@ const CHANGELOG = join(ROOT, 'docs', 'CHANGELOG.md');
 const BUNDLE = join(ROOT, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab');
 const PACKAGE = 'com.vasilisneo.trackstar';
 const KEYS = process.env.TRACKSTAR_KEYS || join(homedir(), '.trackstar-keys');
-const LANGUAGES = ['en-US', 'el-GR'];
+// English only while Greek is switched off in the app (I18n.GREEK_ENABLED); add 'el-GR' back with it.
+const LANGUAGES = ['en-US'];
 const API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}`;
 const UPLOAD_API = `https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PACKAGE}`;
 
@@ -71,7 +72,7 @@ function setCode(from, to, name) {
     writeFileSync(CHANGELOG, log.replace(`## [${from}] (${name})`, `## [${to}] (${name})`));
 }
 
-// The code blocks after "en-US" and "el-GR" in this versionName's CHANGELOG section.
+// The code block after each of LANGUAGES ("en-US") in this versionName's CHANGELOG section.
 export function releaseNotes(name) {
     const log = readFileSync(CHANGELOG, 'utf8');
     const start = log.search(new RegExp(`^## \\[\\d+\\] \\(${name.replace(/\./g, '\\.')}\\)`, 'm'));
