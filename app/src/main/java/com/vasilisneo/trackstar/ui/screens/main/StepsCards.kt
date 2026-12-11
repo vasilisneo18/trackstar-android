@@ -181,37 +181,73 @@ private fun StepsIntro(date: LocalDate, modifier: Modifier) {
     }
 }
 
-/** "No steps yet?" — steps come from Health Connect; once access has been refused, a button to
- *  check it there. Mirrors iOS StepsHealthHint. */
+/** "No steps yet?" — what's missing and one button to fix it: Health Connect itself, Trackstar's
+ *  access to it, or (access given but nothing there) a step counter sending steps into it — Health
+ *  Connect only counts steps itself on newer Android. Mirrors iOS StepsHealthHint. */
 @Composable
 private fun StepsHealthHint(granted: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, available: Boolean = true) {
     val context = LocalContext.current
+    val source = remember { if (available && granted) StepSource.find(context) else null }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(when {
                 !available && compact -> "Steps come from Health Connect."
                 !available -> "Steps come from Health Connect. Install or update it to see them here."
-                compact -> "No steps yet? They come from Health Connect."
-                else -> "No steps yet? Steps come from Health Connect. Check Trackstar can read them."
+                !granted && compact -> "No steps yet? They come from Health Connect."
+                !granted -> "No steps yet? Steps come from Health Connect. Check Trackstar can read them."
+                compact -> "No steps yet?"
+                else -> source!!.hint
              },
             fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
-        if (!granted) Row(
+        val (label, intent) = when {
+            !available -> "Get Health Connect" to android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata"))
+            !granted -> "Check access" to android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+            else -> (if (compact) source!!.shortLabel else source!!.label) to source.intent
+        }
+        Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
-                .clickable {
-                    runCatching {
-                        context.startActivity(
-                            if (available) android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-                            // Not installed / needs an update: its Play Store page.
-                            else android.content.Intent(android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata"))
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                }
+                .clickable { runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Icon(Icons.Filled.Favorite, null, tint = Color.White, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(5.dp))
-            Text(if (available) "Check access" else "Get Health Connect", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+/** Where this phone's steps can come from, for the empty Steps card. */
+private class StepSource(val hint: String, val label: String, val intent: android.content.Intent) {
+    /** The app's name alone, for the narrow half tile ("Open Samsung Health" → "Samsung Health"). */
+    val shortLabel get() = label.removePrefix("Open ").removePrefix("Get ")
+
+    companion object {
+        private const val SAMSUNG_HEALTH = "com.sec.android.app.shealth"
+        private const val GOOGLE_FIT = "com.google.android.apps.fitness"
+
+        fun find(context: android.content.Context): StepSource {
+            val pm = context.packageManager
+            fun open(pkg: String) = pm.getLaunchIntentForPackage(pkg)
+            fun store(pkg: String) = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("market://details?id=$pkg"))
+            val samsung = android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+            return when {
+                // Samsung: Samsung Health counts them; it shares them once connected in its settings.
+                samsung -> open(SAMSUNG_HEALTH)?.let {
+                    StepSource("No steps yet? In Samsung Health, connect Health Connect and allow Steps.", "Open Samsung Health", it)
+                } ?: StepSource("No steps yet? Get Samsung Health to count them and share them with Health Connect.",
+                    "Get Samsung Health", store(SAMSUNG_HEALTH))
+                // Android 14+: Health Connect can count steps from the phone itself.
+                android.os.Build.VERSION.SDK_INT >= 34 -> StepSource(
+                    "No steps yet? Check Health Connect is counting steps, or connect a step counter app.",
+                    "Open Health Connect",
+                    android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                else -> open(GOOGLE_FIT)?.let {
+                    StepSource("No steps yet? In Google Fit, allow it to share Steps with Health Connect.", "Open Google Fit", it)
+                } ?: StepSource("No steps yet? Get a step counter like Google Fit and let it share steps with Health Connect.",
+                    "Get Google Fit", store(GOOGLE_FIT))
+            }
         }
     }
 }

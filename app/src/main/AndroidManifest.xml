@@ -39,6 +39,9 @@
     <!-- Health Connect provider lookup (needed on Android < 14 where it's a separate app). -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Step counters the empty Steps card can open (Samsung Health, Google Fit). -->
+        <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.google.android.apps.fitness" />
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
         </intent>
