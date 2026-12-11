@@ -1258,42 +1258,8 @@ private fun BookCardTop(
     coach: com.vasilisneo.trackstar.data.api.BookingProfile?,
     framed: Boolean,
 ) {
-    // The coach added a cover photo: their card, with the photo behind it.
-    coach?.logoUrl?.takeIf { it.isNotBlank() }?.let { cover ->
-        BookCoverCard(cover, coach.displayName, slots, loading, framed)
-        return
-    }
-    // No open slots → a plain full-width prompt (a lone half tile looks empty).
-    if (slots.isEmpty()) {
-        Box(Modifier.loadingShimmer(loading)) { FullPromptCard(Icons.Filled.EventAvailable, "Book session", "Reserve a slot with your coach.", framed) }
-        return
-    }
-    val accent = TrackstarAccent
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-            .clip(RoundedCornerShape(20.dp)).background(if (framed) CardFill else Color.Transparent).loadingShimmer(loading).padding(14.dp)
-    ) {
-        // Narrow, so the slots column gets the room for session names.
-        Box(modifier = Modifier.width(112.dp).fillMaxHeight()) {
-            TileContent(Icons.Filled.EventAvailable, "Book session", "Reserve a slot with your coach.", Modifier.fillMaxHeight())
-        }
-        Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            Text("AVAILABLE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.35f), letterSpacing = 1.sp)
-            slots.forEach { slot ->
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(slotDayTime(slot), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false)
-                        slot.title?.takeIf { it.isNotBlank() }?.let {
-                            Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    Text(if (slot.remaining == 1) tr("1 spot left") else trf("%s spots left", slot.remaining), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                }
-            }
-        }
-    }
+    // The coach's card: their cover photo, or the default backdrop when they haven't added one.
+    BookCoverCard(coach?.logoUrl?.takeIf { it.isNotBlank() }, coach?.displayName.orEmpty(), slots, loading, framed)
 }
 
 // The bottom of the Book card: the day's booked sessions with how soon each starts, and "Next up"
@@ -1430,34 +1396,29 @@ private fun BookHalfTile(
     loading: Boolean,
     coach: com.vasilisneo.trackstar.data.api.BookingProfile? = null,
 ) {
+    // The coach's cover photo, or the default backdrop when they haven't added one.
     val cover = coach?.logoUrl?.takeIf { it.isNotBlank() }
     val subtitle = slots.firstOrNull()?.let { trf("Next: %s", slotDayTime(it)) } ?: tr("Reserve a slot with your coach.")
-    Box(Modifier.fillMaxWidth().height(164.dp).loadingShimmer(loading)) {
-        if (cover == null) {
-            HalfTile(Icons.Filled.EventAvailable, "Book session", subtitle)
-        } else {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))) {
-                com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover, Modifier.fillMaxSize())
-                Column(Modifier.fillMaxSize().padding(14.dp)) {
-                    Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp))
-                    }
-                    Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
-                    androidx.compose.material3.Text(coach.displayName.ifBlank { tr("Book session") }, fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(2.dp))
-                    androidx.compose.material3.Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 2)
-                }
+    Box(Modifier.fillMaxWidth().height(164.dp).loadingShimmer(loading).clip(RoundedCornerShape(20.dp))) {
+        com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover, Modifier.fillMaxSize(), iconSize = 48.dp)
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp))
             }
+            Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
+            androidx.compose.material3.Text(coach?.displayName.orEmpty().ifBlank { tr("Book session") }, fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            androidx.compose.material3.Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 2)
         }
     }
 }
 
-// Full width with the coach's cover photo: their name on top, the next open slots below.
+// Full width: the coach's cover photo (or the default backdrop), their name on top, the next open slots below.
 @Composable
 private fun BookCoverCard(
-    cover: String,
+    cover: String?,
     name: String,
     slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
     loading: Boolean,
