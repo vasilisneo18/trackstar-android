@@ -86,6 +86,7 @@ class CoachAvailabilityViewModel(
     }
 
     // date defaults to the selected day; repeatWeeks > 1 repeats the slot weekly for that many weeks.
+    // days (ISO, 1 = Monday): one on each of them in each week from date; just date's own day sends none.
     fun addSlot(
         startTime: String,
         endTime: String,
@@ -93,6 +94,7 @@ class CoachAvailabilityViewModel(
         title: String?,
         notes: String?,
         repeatWeeks: Int = 1,
+        days: List<Int> = emptyList(),
         date: LocalDate = selectedDate,
         onDone: (Boolean) -> Unit = {},
     ) {
@@ -101,6 +103,7 @@ class CoachAvailabilityViewModel(
             val req = CreateSlotRequest(
                 date.toString(), startTime, endTime, capacity.coerceAtLeast(1),
                 title?.ifBlank { null }, notes?.ifBlank { null }, repeatWeeks.coerceAtLeast(1),
+                daysOfWeek = days.takeUnless { it.isEmpty() || it == listOf(date.dayOfWeek.value) },
             )
             when (val r = repo.createSlot(req)) {
                 is ApiResult.Success -> { fetch(); onDone(true) }

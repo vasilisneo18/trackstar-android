@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -241,8 +244,8 @@ fun CoachAvailabilityScreen(
             slot = null,
             date = viewModel.selectedDate,
             onDismiss = { showAdd = false },
-            onSubmit = { start, end, capacity, title, repeatWeeks, done ->
-                viewModel.addSlot(start, end, capacity, title, null, repeatWeeks) { ok -> done(ok); if (ok) showAdd = false }
+            onSubmit = { start, end, capacity, title, repeatWeeks, days, done ->
+                viewModel.addSlot(start, end, capacity, title, null, repeatWeeks, days) { ok -> done(ok); if (ok) showAdd = false }
             },
         )
     }
@@ -252,7 +255,7 @@ fun CoachAvailabilityScreen(
             slot = slot,
             date = runCatching { java.time.LocalDate.parse(slot.date) }.getOrDefault(viewModel.selectedDate),
             onDismiss = { editing = null },
-            onSubmit = { start, end, capacity, title, _, done ->
+            onSubmit = { start, end, capacity, title, _, _, done ->
                 viewModel.editSlot(slot.id, slot.date, start, end, capacity, title) { ok -> done(ok); if (ok) editing = null }
             },
         )
@@ -566,10 +569,12 @@ private sealed class RepeatChoice {
         OneYear -> tr("1 year")
     }
 
-    fun lastDate(date: LocalDate): LocalDate = date.plusWeeks((count(date) - 1).toLong())
+    /** The last session: the last picked day's first one, `count` weeks on. */
+    fun lastDate(lastFirst: LocalDate, date: LocalDate): LocalDate = lastFirst.plusWeeks((count(date) - 1).toLong())
 
     /** "Thu, 4 Feb" — with the year once it runs into another one. */
-    fun lastDateText(date: LocalDate): String = lastDate(date).let { slotDate(it, if (it.year == date.year) "EEE, d MMM" else "EEE, d MMM yyyy") }
+    fun lastDateText(lastFirst: LocalDate, date: LocalDate): String =
+        lastDate(lastFirst, date).let { slotDate(it, if (it.year == date.year) "EEE, d MMM" else "EEE, d MMM yyyy") }
 
     companion object {
         val all = listOf(Weeks(4), Weeks(8), Weeks(12), SixMonths, OneYear)
@@ -579,9 +584,10 @@ private sealed class RepeatChoice {
 private fun slotDate(date: LocalDate, pattern: String): String =
     date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH))
 
-/** Add or edit a coaching session: title, start / end, capacity and (new only) repeat weekly — for
- *  4 / 8 / 12 weeks, 6 months or a year. The usual large title with an X; the
- *  day sits under it and becomes "Every Thursday · until …" once it repeats. iOS: SlotEditorSheet. */
+/** Add or edit a coaching session: title, start / end, capacity and (new only) the days it's on and
+ *  repeat weekly — for 4 / 8 / 12 weeks, 6 months or a year. The usual large title with an X; the
+ *  day sits under it and becomes "Every Thursday · until …" (or "Mon, Wed, Fri · until …") once it
+ *  repeats. iOS: SlotEditorSheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SlotEditorSheet(
@@ -589,7 +595,8 @@ private fun SlotEditorSheet(
     date: LocalDate,
     onDismiss: () -> Unit,
     // done(ok) once the server answers: the button shows it's saving until then, and comes back if it failed.
-    onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int, done: (Boolean) -> Unit) -> Unit,
+    // days: ISO weekdays (1 = Monday) it's on.
+    onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int, days: List<Int>, done: (Boolean) -> Unit) -> Unit,
 ) {
     var saving by remember { mutableStateOf(false) }
     val isEditing = slot != null
@@ -601,15 +608,27 @@ private fun SlotEditorSheet(
     var title by remember { mutableStateOf(slot?.title ?: "") }
     var recurring by remember { mutableStateOf(false) }
     var repeatChoice by remember { mutableStateOf<RepeatChoice>(RepeatChoice.Weeks(8)) }
+    // ISO weekdays it's on; starts as the day picked on the schedule.
+    var days by remember { mutableStateOf(setOf(date.dayOfWeek.value)) }
+    // Each picked day's first session: the 7 days from the schedule's date, in order.
+    val firstDates = (0L until 7L).map { date.plusDays(it) }.filter { it.dayOfWeek.value in days }
+    val onlyOwnDay = days == setOf(date.dayOfWeek.value)
+    val lastFirst = firstDates.lastOrNull() ?: date
+    val dayNames = firstDates.sortedBy { it.dayOfWeek.value }.joinToString(", ") { slotDate(it, "EEE") }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
     // Capacity can't drop below the number of athletes already booked on this session.
     val minCapacity = maxOf(1, slot?.bookedByCount() ?: 0)
     val valid = start < end
     val repeatWeeks = if (recurring) repeatChoice.count(date) else 1
+    val sessionCount = repeatWeeks * days.size.coerceAtLeast(1)
     val navTitle = tr(if (isEditing) "Edit session" else "New session")
-    val subtitle = if (recurring) trf("Every %1\$s · until %2\$s", slotDate(date, "EEEE"), repeatChoice.lastDateText(date))
-        else slotDate(date, "EEEE, d MMMM")
+    val subtitle = when {
+        recurring -> trf("%1\$s · until %2\$s", if (onlyOwnDay) trf("Every %s", slotDate(date, "EEEE")) else dayNames,
+            repeatChoice.lastDateText(lastFirst, date))
+        onlyOwnDay -> slotDate(date, "EEEE, d MMMM")
+        else -> firstDates.joinToString(" · ") { slotDate(it, "EEE d MMM") }
+    }
 
     val scroll = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -651,11 +670,34 @@ private fun SlotEditorSheet(
                     }
                 }
 
+                // M T W T F S S, Monday first; at least one stays on.
+                if (!isEditing) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill)
+                    .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Days", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        java.time.DayOfWeek.entries.forEach { day ->
+                            val on = day.value in days
+                            Box(
+                                Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                                    .background(if (on) TrackstarAccent else Color.White.copy(alpha = 0.08f))
+                                    .clickable { days = if (on) (if (days.size > 1) days - day.value else days) else days + day.value }
+                                    .semantics { contentDescription = day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH); selected = on },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Text(day.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.ENGLISH),
+                                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Color.White.copy(alpha = 0.6f))
+                            }
+                        }
+                    }
+                    Text(if (onlyOwnDay) "Pick more days to add it on each of them" else "One session on each day you picked",
+                        fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
+                }
+
                 if (!isEditing) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("Repeat weekly", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            androidx.compose.material3.Text(trf("Every %s at the same time", slotDate(date, "EEEE")),
+                            androidx.compose.material3.Text(if (onlyOwnDay) trf("Every %s at the same time", slotDate(date, "EEEE")) else tr("Every week on the days you picked"),
                                 fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
                         }
                         Switch(
@@ -672,7 +714,7 @@ private fun SlotEditorSheet(
                                     modifier = Modifier.fillMaxWidth().clickable { repeatChoice = choice }.padding(horizontal = 16.dp, vertical = 11.dp)) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         androidx.compose.material3.Text(choice.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                        androidx.compose.material3.Text(trf("%1\$s sessions · last on %2\$s", choice.count(date), choice.lastDateText(date)),
+                                        androidx.compose.material3.Text(trf("%1\$s sessions · last on %2\$s", choice.count(date) * days.size.coerceAtLeast(1), choice.lastDateText(lastFirst, date)),
                                             fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
                                     }
                                     Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
@@ -699,8 +741,8 @@ private fun SlotEditorSheet(
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
                 .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 12.dp)) {
                 com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
-                    text = if (isEditing) tr("Save changes") else if (recurring) trf("Add %s sessions", repeatWeeks) else tr("Add session"),
-                    onClick = { if (!saving) { saving = true; onSubmit(start, end, capacity, title, repeatWeeks) { saving = false } } },
+                    text = if (isEditing) tr("Save changes") else if (sessionCount > 1) trf("Add %s sessions", sessionCount) else tr("Add session"),
+                    onClick = { if (!saving) { saving = true; onSubmit(start, end, capacity, title, repeatWeeks, days.sorted()) { saving = false } } },
                     enabled = valid,
                     isLoading = saving,
                 )

@@ -84,6 +84,8 @@ data class CreateSlotRequest(
     val title: String?,
     val notes: String?,
     val repeatWeeks: Int = 1, // 1 = just this date; N = repeat weekly for N weeks
+    // ISO weekdays (1 = Monday): one session on each, in each week from `date` (null = `date` only).
+    val daysOfWeek: List<Int>? = null,
 )
 
 data class SlotResponse(
