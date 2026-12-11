@@ -189,6 +189,7 @@ fun CoachAvailabilityScreen(
                                 activeWidth = activeW,
                                 inactiveWidth = inactiveW,
                                 onClick = { viewModel.goToDay(day) },
+                                dayOfMonth = day.dayOfMonth,
                             )
                         }
                     }

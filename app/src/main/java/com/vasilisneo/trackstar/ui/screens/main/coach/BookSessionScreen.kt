@@ -160,6 +160,7 @@ fun BookSessionScreen(
                                 activeWidth = activeW,
                                 inactiveWidth = inactiveW,
                                 onClick = { viewModel.goToDay(day) },
+                                dayOfMonth = day.dayOfMonth,
                             )
                         }
                     }
