@@ -8,7 +8,6 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 //   Nobody can book on them, and sessions already booked can be cancelled with the label as the reason.
 // iOS: BookingClosures.swift.
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -56,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -264,7 +262,6 @@ private fun Divider() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddClosureSheet(onClose: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
     var label by remember { mutableStateOf("") }
@@ -285,13 +282,10 @@ private fun AddClosureSheet(onClose: () -> Unit) {
     }
     val reasonLabel = label.trim().ifEmpty { tr("Closed") }
 
-    // Tapping a day picks it and closes the calendar (no OK needed).
-    fun pick(initial: LocalDate, min: LocalDate, onPick: (LocalDate) -> Unit) {
-        val dialog = DatePickerDialog(context, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
-        dialog.datePicker.minDate = min.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        dialog.datePicker.setOnDateChangedListener { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)); dialog.dismiss() }
-        dialog.show()
-    }
+    // Which day's calendar is open (inside the card, under its row): "first", "last" or null.
+    // Any tap in it picks that day — even the one already picked — and closes it.
+    var picking by remember { mutableStateOf<String?>(null) }
+    val closures = BookingProfileStore.profile.collectAsState().value?.closures.orEmpty()
 
     TrackstarBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = null, containerColor = com.vasilisneo.trackstar.ui.theme.TrackstarSurface) {
@@ -318,9 +312,21 @@ private fun AddClosureSheet(onClose: () -> Unit) {
                 }
 
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Fill)) {
-                    DateRow("First day", first) { pick(first, today) { first = it; if (last < it) last = it } }
+                    DateRow("First day", first, open = picking == "first") { picking = if (picking == "first") null else "first" }
+                    androidx.compose.animation.AnimatedVisibility(picking == "first") {
+                        MonthCalendar(selectedDate = first, sessionCount = { 0 }, minDate = today,
+                            isClosed = { d -> closures.any { it.covers(d.toString()) } },
+                            onSelectDate = { first = it; if (last < it) last = it; picking = null },
+                            modifier = Modifier.padding(bottom = 8.dp))
+                    }
                     Divider()
-                    DateRow("Last day", last) { pick(last, first) { last = it } }
+                    DateRow("Last day", last, open = picking == "last") { picking = if (picking == "last") null else "last" }
+                    androidx.compose.animation.AnimatedVisibility(picking == "last") {
+                        MonthCalendar(selectedDate = last, sessionCount = { 0 }, minDate = first,
+                            isClosed = { d -> closures.any { it.covers(d.toString()) } },
+                            onSelectDate = { last = it; picking = null },
+                            modifier = Modifier.padding(bottom = 8.dp))
+                    }
                 }
 
                 when {
@@ -376,10 +382,10 @@ private fun AddClosureSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun DateRow(label: String, date: LocalDate, onClick: () -> Unit) {
+private fun DateRow(label: String, date: LocalDate, open: Boolean = false, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Text(label, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
-        RawText(bookingDay(date.toString()), color = TrackstarAccent, fontWeight = FontWeight.SemiBold)
+        RawText(bookingDay(date.toString()), color = if (open) Color.White else TrackstarAccent, fontWeight = FontWeight.SemiBold)
     }
 }

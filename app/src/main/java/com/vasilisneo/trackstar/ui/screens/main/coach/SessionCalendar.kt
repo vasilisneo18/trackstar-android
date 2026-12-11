@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,8 @@ internal fun MonthCalendar(
     modifier: Modifier = Modifier,
     /** Days the coach is closed (holidays…), shown in orange. */
     isClosed: (LocalDate) -> Boolean = { false },
+    /** Days before this are dimmed and can't be picked. */
+    minDate: LocalDate? = null,
 ) {
     // Re-initialised from the selected date each time the calendar appears (it's only composed in
     // calendar mode); within that session, the arrows drive the visible month.
@@ -101,6 +104,7 @@ internal fun MonthCalendar(
                             count = sessionCount(date),
                             closed = isClosed(date),
                             onClick = { onSelectDate(date) },
+                            enabled = minDate == null || !date.isBefore(minDate),
                         )
                     }
                 }
@@ -110,10 +114,10 @@ internal fun MonthCalendar(
 }
 
 @Composable
-private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count: Int, closed: Boolean, onClick: () -> Unit) {
+private fun DayCell(date: LocalDate, selected: Boolean, isToday: Boolean, count: Int, closed: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).padding(vertical = 2.dp),
+        modifier = Modifier.alpha(if (enabled) 1f else 0.3f).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).padding(vertical = 2.dp),
     ) {
         Box(
             // Selected = solid accent fill; today (unselected) = a soft accent tint so it reads as
