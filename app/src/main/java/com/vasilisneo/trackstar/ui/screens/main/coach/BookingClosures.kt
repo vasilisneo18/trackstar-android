@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -150,6 +151,36 @@ fun BookingClosedNotice(closure: BookingClosure, forCoach: Boolean = false, modi
     }
 }
 
+/** A closed day, big, in the middle of the day's list: the label, the dates and when it's open
+ *  again ("See you on …" for athletes, "Open again from …" on the coach's schedule). iOS: BookingClosedHero. */
+@Composable
+fun BookingClosedHero(closure: BookingClosure, forCoach: Boolean = false, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ClosedOrange.copy(alpha = 0.08f))
+            .padding(horizontal = 20.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.padding(bottom = 4.dp).size(72.dp).clip(CircleShape).background(ClosedOrange.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.MeetingRoom, null, tint = ClosedOrange, modifier = Modifier.size(32.dp))
+        }
+        RawText(tr("Closed").uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ClosedOrange, letterSpacing = 1.2.sp)
+        RawText(closure.label, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        RawText(closure.rangeText, fontSize = 15.sp, color = Color.White.copy(alpha = 0.55f))
+        Row(
+            Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(ClosedOrange.copy(alpha = 0.18f))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.CalendarMonth, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            RawText(if (forCoach) trf("Open again from %s", closure.reopenText) else trf("See you on %s", closure.reopenText),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        if (forCoach) RawText(tr("Athletes can't book these days."), fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
+    }
+}
+
 // MARK: - Coach: closed days
 
 /** The coach's closed days, opened from the Session booking widget's long-press menu. iOS: ClosedDaysView. */
@@ -254,10 +285,12 @@ private fun AddClosureSheet(onClose: () -> Unit) {
     }
     val reasonLabel = label.trim().ifEmpty { tr("Closed") }
 
+    // Tapping a day picks it and closes the calendar (no OK needed).
     fun pick(initial: LocalDate, min: LocalDate, onPick: (LocalDate) -> Unit) {
-        DatePickerDialog(context, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
-            .apply { datePicker.minDate = min.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
-            .show()
+        val dialog = DatePickerDialog(context, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
+        dialog.datePicker.minDate = min.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        dialog.datePicker.setOnDateChangedListener { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)); dialog.dismiss() }
+        dialog.show()
     }
 
     TrackstarBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

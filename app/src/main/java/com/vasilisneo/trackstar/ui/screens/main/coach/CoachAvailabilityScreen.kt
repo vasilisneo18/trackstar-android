@@ -208,8 +208,12 @@ fun CoachAvailabilityScreen(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        closedToday?.let { c -> item(key = "closed") { BookingClosedNotice(c, forCoach = true) } }
-                        if (daySlots.isEmpty()) {
+                        // Big and in the middle when it's all the day has.
+                        closedToday?.let { c -> item(key = "closed") {
+                            if (daySlots.isEmpty()) Box(Modifier.fillParentMaxHeight(0.8f), contentAlignment = Alignment.Center) { BookingClosedHero(c, forCoach = true) }
+                            else BookingClosedHero(c, forCoach = true)
+                        } }
+                        if (daySlots.isEmpty() && closedToday == null) {
                             item {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,

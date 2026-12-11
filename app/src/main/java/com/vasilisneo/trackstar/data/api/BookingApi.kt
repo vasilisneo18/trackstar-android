@@ -160,6 +160,11 @@ data class BookingClosure(
         fun fmt(d: String) = runCatching { java.time.LocalDate.parse(d).format(f) }.getOrDefault(d)
         return if (endDate == startDate) fmt(startDate) else "${fmt(startDate)} – ${fmt(endDate)}"
     }
+
+    /** The day after it ends, "Monday, 29 December" — when sessions are back. */
+    val reopenText: String get() = runCatching {
+        java.time.LocalDate.parse(endDate).plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH))
+    }.getOrDefault(endDate)
 }
 
 /** Closed days to add; cancelBooked also cancels the sessions already booked on them (label = reason). */

@@ -185,7 +185,9 @@ fun BookSessionScreen(
                         }
                         val closed = viewModel.closureForSelectedDay
                         if (closed != null) {
-                            item(key = "closed") { BookingClosedNotice(closed) }
+                            item(key = "closed") {
+                                Box(Modifier.fillParentMaxHeight(0.8f), contentAlignment = Alignment.Center) { BookingClosedHero(closed) }
+                            }
                         } else if (daySlots.isEmpty()) {
                             item {
                                 Column(
