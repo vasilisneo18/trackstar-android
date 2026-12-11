@@ -193,6 +193,12 @@ fun CoachAvailabilityScreen(
                         }
                     }
                 }
+                // The open day's date, under the tabs: "Friday, 25 December".
+                androidx.compose.material3.Text(
+                    viewModel.selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH)),
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 6.dp),
+                )
 
                 when {
                     viewModel.isLoading && viewModel.slots.isEmpty() ->
