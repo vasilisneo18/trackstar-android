@@ -236,16 +236,14 @@ fun SessionBookingWidget(
                     onLongClick = onLongPress ?: if (profile?.setUp == true) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) else null,
                 )
         ) {
-        Box(Modifier.fillMaxWidth().height(164.dp).padding(10.dp)) {
-            // The cover photo, or a graphite backdrop with a large faded calendar like the Cardio card's.
+        // Like the athletes' Book card: the cover as a banner, nothing written over it; the title and
+        // the day's numbers below. iOS: the coach tab's booking tile.
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val setUp = profile?.setUp == true
-            BookingCoverBackdrop(if (setUp) profile?.logoUrl else null, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(10.dp)) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Column {
+            BookingCoverBackdrop(if (setUp) profile?.logoUrl else null,
+                Modifier.fillMaxWidth().height(BookingBannerHeight).clip(RoundedCornerShape(14.dp)), iconSize = 44.dp)
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RawText(if (setUp) profile?.displayName?.ifEmpty { null } ?: tr("Session booking") else tr("Session booking"),
                             fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -257,7 +255,7 @@ fun SessionBookingWidget(
                         }
                     }
                     tileLines(profile, profile == null && !loadFailed, next, bookedToday, openSpotsThisWeek).forEach {
-                        RawText(it, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))
+                        RawText(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1)
                     }
                 }
             }
@@ -491,9 +489,9 @@ private fun BusinessFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Cover photo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Your gym or you at work. It fills your booking card on your athletes' Home.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("Your gym, logo or you at work. It's the banner on your booking card on your athletes' Home.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
-            Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)).clickable { pick() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(BookingBannerHeight).clip(RoundedCornerShape(16.dp)).clickable { pick() }, contentAlignment = Alignment.Center) {
                 BookingCoverBackdrop(if (draft.removeLogo) null else draft.logoUrl, Modifier.fillMaxSize(), local = draft.logo, iconSize = 48.dp)
                 if (!draft.showsLogo) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {

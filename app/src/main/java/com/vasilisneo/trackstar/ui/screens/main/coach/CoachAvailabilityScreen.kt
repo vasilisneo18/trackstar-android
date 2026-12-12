@@ -253,6 +253,7 @@ fun CoachAvailabilityScreen(
         SlotEditorSheet(
             slot = null,
             date = viewModel.selectedDate,
+            existing = viewModel.slots,
             onDismiss = { showAdd = false },
             onSubmit = { start, end, capacity, title, repeatWeeks, days, done ->
                 viewModel.addSlot(start, end, capacity, title, null, repeatWeeks, days) { ok -> done(ok); if (ok) showAdd = false }
@@ -264,6 +265,7 @@ fun CoachAvailabilityScreen(
         SlotEditorSheet(
             slot = slot,
             date = runCatching { java.time.LocalDate.parse(slot.date) }.getOrDefault(viewModel.selectedDate),
+            existing = viewModel.slots,
             onDismiss = { editing = null },
             onSubmit = { start, end, capacity, title, _, _, done ->
                 viewModel.editSlot(slot.id, slot.date, start, end, capacity, title) { ok -> done(ok); if (ok) editing = null }
@@ -604,11 +606,14 @@ private fun SlotEditorSheet(
     slot: SlotResponse?,
     date: LocalDate,
     onDismiss: () -> Unit,
+    // The coach's sessions, to warn (not stop) when this one is at the same time as another.
+    existing: List<SlotResponse> = emptyList(),
     // done(ok) once the server answers: the button shows it's saving until then, and comes back if it failed.
     // days: ISO weekdays (1 = Monday) it's on.
     onSubmit: (start: String, end: String, capacity: Int, title: String, repeatWeeks: Int, days: List<Int>, done: (Boolean) -> Unit) -> Unit,
 ) {
     var saving by remember { mutableStateOf(false) }
+    var askClash by remember { mutableStateOf(false) }
     val isEditing = slot != null
     var start by remember { mutableStateOf(slot?.startTime ?: "09:00") }
     var end by remember { mutableStateOf(slot?.endTime ?: "10:00") }
@@ -639,6 +644,17 @@ private fun SlotEditorSheet(
         onlyOwnDay -> slotDate(date, "EEEE, d MMMM")
         else -> firstDates.joinToString(" · ") { slotDate(it, "EEE d MMM") }
     }
+
+    // The days this would put a session on, as the server makes them, and the coach's other
+    // sessions it would overlap — a mild warning, since two groups at once can be on purpose.
+    val targetDates: Set<String> = when {
+        isEditing -> setOf(date.toString())
+        onlyOwnDay -> (0 until repeatWeeks).map { date.plusWeeks(it.toLong()).toString() }.toSet()
+        else -> (0L until 7L * repeatWeeks).map { date.plusDays(it) }.filter { it.dayOfWeek.value in days }.map { it.toString() }.toSet()
+    }
+    val clashes = existing.filter { !it.isCancelled && it.id != slot?.id && it.date in targetDates && it.startTime < end && start < it.endTime }
+        .sortedBy { it.date + it.startTime }
+    val submit = { saving = true; onSubmit(start, end, capacity, title, repeatWeeks, days.sorted()) { saving = false } }
 
     val scroll = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -762,12 +778,32 @@ private fun SlotEditorSheet(
                 .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 12.dp)) {
                 com.vasilisneo.trackstar.ui.components.AuthCapsuleButton(
                     text = if (isEditing) tr("Save changes") else if (sessionCount > 1) trf("Add %s sessions", sessionCount) else tr("Add session"),
-                    onClick = { if (!saving) { saving = true; onSubmit(start, end, capacity, title, repeatWeeks, days.sorted()) { saving = false } } },
+                    onClick = { if (!saving) { if (clashes.isEmpty()) submit() else askClash = true } },
                     enabled = valid,
                     isLoading = saving,
                 )
             }
         }
+    }
+
+    if (askClash) {
+        val first = clashes.firstOrNull()
+        val message = when {
+            first == null -> ""
+            clashes.size == 1 -> trf("%1\$s %2\$s on %3\$s is at the same time.", first.title?.ifBlank { null } ?: tr("Session"),
+                "${displayTime(first.startTime)}–${displayTime(first.endTime)}",
+                runCatching { LocalDate.parse(first.date).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)) }.getOrDefault(first.date))
+            else -> trf("%s of your sessions are at the same time.", clashes.size)
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askClash = false },
+            containerColor = Color(0xFF1A1A26),
+            title = { Text("You have another session at the same time", color = Color.White) },
+            text = { androidx.compose.material3.Text(message, color = Color.White.copy(alpha = 0.75f)) },
+            confirmButton = { TextButton(onClick = { askClash = false; submit() }) {
+                Text(if (isEditing) "Save anyway" else "Add anyway", color = TrackstarAccent) } },
+            dismissButton = { TextButton(onClick = { askClash = false }) { Text("Cancel", color = Color.White.copy(alpha = 0.8f)) } },
+        )
     }
 
     if (pickStart) TimePickerSheet(initial = start, onDismiss = { pickStart = false },

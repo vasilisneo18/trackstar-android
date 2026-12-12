@@ -75,10 +75,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.material3.Text as RawText
 
-private val CoverShade = Brush.linearGradient(
-    0f to Color.Black.copy(alpha = 0.55f), 0.5f to Color.Black.copy(alpha = 0.1f), 1f to Color.Black.copy(alpha = 0.6f),
-    start = Offset.Zero, end = Offset(0f, Float.POSITIVE_INFINITY),
-)
+/** The cover's banner on the Book card (nothing is written over it); the framer crops to it. iOS: bannerHeight. */
+val BookingBannerHeight = 112.dp
 
 /** The inside of a booking card: the cover photo darkened for legible text, or a deep blue
  *  gradient with a large faded calendar when there's no cover (each coach tile its own colour). */
@@ -91,13 +89,12 @@ fun BookingCoverBackdrop(url: String?, modifier: Modifier = Modifier, local: Uri
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp).size(iconSize))
         } else {
             AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(CoverShade))
         }
     }
 }
 
-/** The card the cover is framed in: the same size and shape as the booking card on Home, with its
- *  title on top, so the coach sees how it will look. Drag to move, pinch to zoom. [onDone] gets
+/** The cover is framed in the banner at the top of the booking card on Home (same size and shape),
+ *  so the coach sees how it will look. Drag to move, pinch to zoom. [onDone] gets
  *  the cropped photo as a local file. */
 @Composable
 internal fun BookingCoverFramer(source: Uri, title: String, onDismiss: () -> Unit, onDone: (Uri) -> Unit) {
@@ -148,7 +145,7 @@ internal fun BookingCoverFramer(source: Uri, title: String, onDismiss: () -> Uni
             }
 
             // The card, as on Home.
-            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp))
+            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(BookingBannerHeight + 20.dp).clip(RoundedCornerShape(20.dp))
                 .background(Color.White.copy(alpha = 0.06f))
                 .border(1.5.dp, TrackstarAccent.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
                 .padding(10.dp)) {
@@ -170,19 +167,11 @@ internal fun BookingCoverFramer(source: Uri, title: String, onDismiss: () -> Uni
                                 dstOffset = IntOffset(((size.width - w) / 2 + offset.x).roundToInt(), ((size.height - h) / 2 + offset.y).roundToInt()),
                                 dstSize = IntSize(w.roundToInt(), h.roundToInt()))
                         }
-                        Box(Modifier.fillMaxSize().background(CoverShade))
                     } else if (!failed) {
                         CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp).align(Alignment.Center))
                     } else {
                         Text("Couldn't read that photo", fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.Center))
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.CalendarMonth, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RawText(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
