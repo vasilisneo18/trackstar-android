@@ -320,6 +320,8 @@ fun PageDots(count: Int, current: Int) {
 fun RouteMap(points: List<LatLng>, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val camera = rememberCameraPositionState()
     val bounds = remember(points) { LatLngBounds.builder().apply { points.forEach { include(it) } }.build() }
+    // Covered until the route is framed, so it doesn't flash a blank map first.
+    var drawn by remember(points) { mutableStateOf(false) }
     Box(modifier.background(Color(0xFF1D2533))) {
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
@@ -328,10 +330,15 @@ fun RouteMap(points: List<LatLng>, modifier: Modifier = Modifier, onClick: () ->
             properties = darkMapProperties,
             uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false, compassEnabled = false,
                 myLocationButtonEnabled = false, scrollGesturesEnabled = false, zoomGesturesEnabled = false),
-            onMapLoaded = { runCatching { camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 80)) } },
+            onMapLoaded = { runCatching { camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 80)) }; drawn = true },
             onMapClick = {},
         ) {
             Polyline(points = points, color = TrackstarAccent, width = 10f)
+            com.vasilisneo.trackstar.ui.screens.main.activity.RouteEnds(points)
+        }
+        androidx.compose.animation.AnimatedVisibility(!drawn, enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.fadeOut(), modifier = Modifier.matchParentSize()) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF1D2533)))
         }
         // Swipes go to the pager, not the map.
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick))

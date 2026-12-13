@@ -85,6 +85,8 @@ data class CoachTestView(
     val athletes: List<TestPerson>? = null,
     val results: List<TestResultView>? = null,
     val history: List<TestHistoryPoint>? = null,
+    /** Clients set it with no result yet (coach views only; older servers leave it out). */
+    val waitingIds: List<String>? = null,
 )
 
 data class CoachTestRequest(

@@ -8,6 +8,41 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
+## [34] (1.3.1) — 2026-12-13
+_iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes for the store: below._
+
+**Play release notes (en-US):**
+```
+• Home: today's workouts and activities in one card at the top
+• Book card: cleaner look, and a notice when your coach is closed soon
+• Coaches: Team rows show sessions booked this week, open tests and the next session
+• A warning when you add a session at the same time as another
+• Activity maps: start and finish points; the opened activity stays put while you pan the map
+• Steps no longer asks for access on future weeks
+• Smaller fixes
+```
+### Added
+- **Day card** — the day's logged workouts and recorded activities as one swipeable card at
+  the top of Home (route map or exercises); activities load on Home even without the
+  Activity widget.
+- **Coach Team rows** — sessions booked this week, open tests (backend `waitingIds`) and the
+  next session, only where they apply; "Session today" also counts bookings.
+- **Activity maps** — green start and white finish dots on the card and detail maps.
+- **Booking** — overlap warning; closed-soon notice on the Book card; a new week opens on its
+  Monday (or today in the current week).
+
+### Changed
+- Plan session / Copy last week tiles use the iOS backdrops (indigo barbell, teal week strip).
+- Book card and Session booking widget: cover as a banner, name / gym / coach below it.
+- The Today pill sits inside the frosted header when Home is scrolled, like iOS.
+- An opened activity is drawn in the app's window (LockedSheet): no see-through map, panning
+  the map or scrolling never moves the sheet; it closes from the grabber, X, back or a tap
+  above it.
+
+### Fixed
+- Steps: no "Check access" on weeks that haven't started.
+- Activity detail: Delete activity clears the 3-button navigation bar.
+
 ## [33] (1.3.0) — 2026-12-11
 _iOS 1.3.0 parity: coaching, booking and diet. Before release, update the Play declarations:
 Health Connect weight (READ/WRITE_WEIGHT) and the health foreground service type (Cardio's

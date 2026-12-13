@@ -74,8 +74,15 @@ class BookSessionViewModel(
     }
 
     fun goToDay(date: LocalDate) { selectedDay = date.dayOfWeek }
-    fun goToPreviousWeek() { weekStart = weekStart.minusWeeks(1) }
-    fun goToNextWeek() { weekStart = weekStart.plusWeeks(1) }
+    fun goToPreviousWeek() = showWeek(weekStart.minusWeeks(1))
+    fun goToNextWeek() = showWeek(weekStart.plusWeeks(1))
+
+    // A new week opens on its Monday — or on today when it's the current week.
+    private fun showWeek(start: LocalDate) {
+        weekStart = start
+        val today = LocalDate.now()
+        selectedDay = if (today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == start) today.dayOfWeek else DayOfWeek.MONDAY
+    }
     fun clearError() { errorMessage = null }
 
     // Select an arbitrary date (from the calendar view); keeps week + day in sync.

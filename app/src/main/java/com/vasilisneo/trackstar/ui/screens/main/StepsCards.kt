@@ -128,7 +128,8 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
 
     if (preview && loaded && weekTotal == 0) { StepsIntro(date, modifier); return }
     // On Home, no steps all week usually means Health Connect access is off.
-    val noSteps = !preview && !sample && loaded && weekTotal == 0
+    // A future week has no steps yet — nothing to check, so no hint.
+    val noSteps = !preview && !sample && loaded && weekTotal == 0 && !weekStart.isAfter(LocalDate.now())
 
     val accent = TrackstarAccent
     val axisMax = stepsAxisMax(steps)
@@ -468,7 +469,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
             Text("Steps", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Spacer(Modifier.weight(1f))
-        if (loaded && week.all { it == 0 }) { StepsHealthHint(granted, compact = true, available = health.isAvailable); return@Column }
+        if (loaded && week.all { it == 0 } && !weekStart.isAfter(LocalDate.now())) { StepsHealthHint(granted, compact = true, available = health.isAvailable); return@Column }
         Text("%,d".format(steps), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         Text(com.vasilisneo.trackstar.ui.i18n.trf("%s this week", "%,d".format(week.sum())), fontSize = 11.sp,
             fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)

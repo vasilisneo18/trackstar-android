@@ -13,6 +13,7 @@ import com.vasilisneo.trackstar.ui.screens.main.tests.openForMe
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.offset
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -241,6 +244,7 @@ fun WorkoutScreen(
         }
     }
     var openedActivity by remember { mutableStateOf<com.vasilisneo.trackstar.data.api.RecordedActivity?>(null) }
+    var reportSession by remember { mutableStateOf<com.vasilisneo.trackstar.data.api.WorkoutSessionResponse?>(null) }
     val allActivities by com.vasilisneo.trackstar.data.activity.ActivityStore.activities.collectAsState()
     val activityPrefs = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
         remember { ctx.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE) }
@@ -339,25 +343,32 @@ fun WorkoutScreen(
     // No day-swipe on the content any more (it fought with taps on the cards) — weeks are paged by
     // swiping the day strip instead (CollapsingDayStrip).
     val dayActivities = com.vasilisneo.trackstar.data.activity.ActivityStore.activitiesOn(selectedDate, allActivities)
+    // The day card shows recordings whether or not the Activity widget (which used to load them) is on Home.
+    LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.activity.ActivityStore.refresh() }
 
     // A past day shows what happened: the workout, steps, the activities recorded, diet and weight.
     // Recording and booking are for today on (while rearranging everything shows, so it can move).
     val recordable = !isPast || rearranging
 
-    // A past day with no steps (once known), tests or coaching sessions.
-    fun pastDayQuiet(): Boolean = isPast && pastSteps != null && testsDoneOnDay.isEmpty() &&
+    // What was done on the day — logged workouts and recorded activities — for the card at the top.
+    val dayDoneItems = viewModel.completedOnSelectedDay.map { DayDoneItem.Workout(it) } +
+        dayActivities.map { DayDoneItem.Activity(it) }
+    // The planned sessions that still get a card in the workout section (logged ones are in the day card).
+    val workoutCards = displaySessions.filter { it !is SessionDisplay.Completed }
+
+    // A past day with no steps (once known), tests, coaching sessions or anything done.
+    fun pastDayQuiet(): Boolean = isPast && pastSteps != null && testsDoneOnDay.isEmpty() && dayDoneItems.isEmpty() &&
         !(isCoach && viewModel.coachDaySlots.isNotEmpty())
 
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
         // A past day without a workout: only to say "No data" when nothing else shows.
-        HomeWidget.Workout -> showWorkoutWidget.value && (displaySessions.isNotEmpty() || !isPast || rearranging ||
+        HomeWidget.Workout -> showWorkoutWidget.value && (workoutCards.isNotEmpty() || !isPast || rearranging ||
             (pastDayQuiet() && HomeWidget.entries.all { it == HomeWidget.Workout || !isShown(it) }))
         HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
-        // While rearranging it shows (as a placeholder on a day without any) so it can be moved.
-        HomeWidget.Activities -> (showActivityWidget.value || showSlopesWidget.value || hikingVisible) &&
-            (rearranging || dayActivities.isNotEmpty())
+        // The day's activities show in the day card at the top of Home now.
+        HomeWidget.Activities -> false
         HomeWidget.Slopes -> showSlopesWidget.value && recordable
         HomeWidget.Hiking -> hikingVisible && recordable
         HomeWidget.Book -> showBookSession && !isPast && showBookWidget.value
@@ -386,7 +397,7 @@ fun WorkoutScreen(
     // The day's workout — planned / completed / missed sessions, or the Plan session prompt.
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (displaySessions.isEmpty()) {
+            if (workoutCards.isEmpty()) {
                 if (isPast) { if (pastDayIsEmpty()) NoDataForDay() }
                 else PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
@@ -395,7 +406,7 @@ fun WorkoutScreen(
                     onCopyLastWeek = { viewModel.copyLastWeekPlan() },
                     onLongPress = openMenu,
                 )
-            } else displaySessions.forEach { display ->
+            } else workoutCards.forEach { display ->
                 when (display) {
                     is SessionDisplay.Upcoming -> androidx.compose.runtime.key("session-${display.planned.id}") {
                         // The session in progress shows as the live card at the top instead.
@@ -423,7 +434,8 @@ fun WorkoutScreen(
                             )
                         }
                     }
-                    is SessionDisplay.Completed -> CompletedSessionCard(session = display.planned, completed = display.completed)
+                    // Shown in the day card at the top of Home instead.
+                    is SessionDisplay.Completed -> Unit
                     is SessionDisplay.Missed -> {
                         // One already running for this day (started late) is the live card at the top.
                         if (activeSession == null || activeSession.planSessionId != display.planned.id) {
@@ -565,6 +577,13 @@ fun WorkoutScreen(
                     onDismiss = { viewModel.dismissCancelledBooking(slot) })
             }
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
+            // What was done on this day — logged workouts and recorded activities.
+            if (!rearranging && dayDoneItems.isNotEmpty()) item(key = "day-done") {
+                DayDoneCard(dayDoneItems,
+                    title = if (selectedDate == today) tr("Today")
+                        else selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMM", java.util.Locale.getDefault())),
+                    onOpenWorkout = { reportSession = it }, onOpenActivity = { openedActivity = it })
+            }
             // Coach: the sessions they run on this day (the same strip as the coach tab's Session
             // booking tile); tap for the schedule on that day.
             val coachDay = viewModel.coachDaySlots
@@ -654,7 +673,6 @@ fun WorkoutScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopStart)
-                .onSizeChanged { if (collapse < 0.01f && it.height > 0) headerHeightPx = it.height; headerNowPx = it.height }
                 // Solid fallback under the frost: where blur isn't available (emulators, some
                 // devices) the cards would otherwise show straight through the date strip.
                 .background(Color(0xFF1C2236).copy(alpha = 0.92f * headerAlpha))
@@ -677,6 +695,13 @@ fun WorkoutScreen(
                 )
                 .statusBarsPadding()
         ) {
+          // Measured without the Today pill (the list leaves room for that with todaySpace).
+          val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
+          Column(Modifier.onSizeChanged {
+              val h = it.height + statusTop
+              if (collapse < 0.01f && it.height > 0) headerHeightPx = h
+              headerNowPx = h
+          }) {
             // Top row: profile avatar + schedule (calendar) button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -726,43 +751,44 @@ fun WorkoutScreen(
                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 },
             )
-        }
+          }
 
-        // "Today" pill — just below the day strip when viewing another day; jumps back to today.
-        // While the week wheel moves it shows the month instead, then turns back into "Today".
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showTodayPill,
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.85f),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.85f),
-            modifier = Modifier.align(Alignment.TopCenter)
-                .offset { androidx.compose.ui.unit.IntOffset(0, headerNowPx + 4.dp.roundToPx()) },
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .animateContentSize()
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        viewModel.goToDate(today)
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                val month = monthPill
-                Icon(
-                    if (month != null) Icons.Filled.CalendarMonth else Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp),
-                )
-                androidx.compose.animation.AnimatedContent(targetState = month ?: "Today", label = "todayPill") { label ->
-                    // No background — a soft shadow keeps the label readable over cards when scrolled.
-                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
-                            Color.Black.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(0f, 2f), 12f)))
-                }
-            }
+          // "Today" pill — just below the day strip when viewing another day; jumps back to today.
+          // While the week wheel moves it shows the month instead, then turns back into "Today".
+          androidx.compose.animation.AnimatedVisibility(
+              visible = showTodayPill,
+              enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.85f),
+              exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.85f),
+              // Inside the header, so its frosted background covers the pill when scrolled (as on iOS).
+              modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp),
+          ) {
+              Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  modifier = Modifier
+                      .animateContentSize()
+                      .clickable(
+                          interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                          indication = null,
+                      ) {
+                          viewModel.goToDate(today)
+                          haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                      }
+                      .padding(horizontal = 16.dp, vertical = 8.dp),
+              ) {
+                  val month = monthPill
+                  Icon(
+                      if (month != null) Icons.Filled.CalendarMonth else Icons.AutoMirrored.Filled.Undo,
+                      contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp),
+                  )
+                  androidx.compose.animation.AnimatedContent(targetState = month ?: "Today", label = "todayPill") { label ->
+                      // No background — a soft shadow keeps the label readable over cards when scrolled.
+                      Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                          style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
+                              Color.Black.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(0f, 2f), 12f)))
+                  }
+              }
+          }
         }
 
     }
@@ -841,6 +867,11 @@ fun WorkoutScreen(
     }
     openedActivity?.let { a ->
         com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDetailDialog(activity = a, onClose = { openedActivity = null })
+    }
+    reportSession?.let { s ->
+        com.vasilisneo.trackstar.ui.screens.main.activity.AppSheet(onDismissRequest = { reportSession = null }) {
+            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { reportSession = null })
+        }
     }
 
     if (showCardioPicker) com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
@@ -1146,22 +1177,36 @@ private fun PlanSessionCard(
     modifier: Modifier = Modifier,
 ) {
     if (lastWeek.isEmpty()) {
-        Box(modifier = modifier.clip(RoundedCornerShape(20.dp)).androidx_combinedClickable(onClick = onPlan, onLongClick = onLongPress)) {
-            FullPromptCard(Icons.Filled.FitnessCenter, "Plan session", "Nothing planned — add a workout for this day.")
+        // Nothing to copy: Plan takes the full width, on the gym backdrop (like Slopes and Cardio).
+        Box(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).androidx_combinedClickable(onClick = onPlan, onLongClick = onLongPress)) {
+            PlanSessionBackdrop()
+            Column(Modifier.fillMaxWidth().padding(16.dp).height(100.dp)) {
+                Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Add, null, tint = TrackstarAccent, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
+                Text("Plan session", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Spacer(Modifier.height(2.dp))
+                Text("Nothing planned — add a workout for this day.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f))
+            }
         }
         return
     }
+    // Plan + copy: two half tiles side by side, sharing the taller height.
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
         Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).androidx_combinedClickable(onClick = onPlan, onLongClick = onLongPress)) {
-            HalfTile(Icons.Filled.FitnessCenter, "Plan session", "Add a workout for this day.")
+            PlanSessionBackdrop(iconSize = 54.dp)
+            TileContent(Icons.Filled.Add, "Plan session", "Add a workout for this day.", Modifier.fillMaxHeight().padding(14.dp), onBackdrop = true)
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).androidx_combinedClickable(onClick = onCopyLastWeek, onLongClick = onLongPress)) {
             val exercises = lastWeek.sumOf { it.exercises?.size ?: 0 }
             val name = lastWeek.first().title?.takeIf { it.isNotBlank() } ?: "Workout"
             val more = if (lastWeek.size > 1) " +${lastWeek.size - 1}" else ""
-            HalfTile(
+            CopyWeekBackdrop()
+            TileContent(
                 Icons.Filled.Refresh, trf("Copy last %s", weekdayName),
-                "$name$more · " + (if (exercises == 1) tr("1 exercise") else trf("%s exercises", exercises))
+                "$name$more · " + (if (exercises == 1) tr("1 exercise") else trf("%s exercises", exercises)),
+                Modifier.fillMaxHeight().padding(14.dp), onBackdrop = true,
             )
         }
     }
@@ -1198,17 +1243,18 @@ private fun HalfTile(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 }
 
 @Composable
-private fun TileContent(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier) {
+// `onBackdrop`: on a coloured card (Plan session, copy last week) — darker icon circle, brighter subtitle.
+private fun TileContent(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, onBackdrop: Boolean = false) {
     Column(modifier = modifier) {
         Box(
-            modifier = Modifier.size(40.dp).background(Color.White.copy(alpha = 0.08f), CircleShape),
+            modifier = Modifier.size(40.dp).background(if (onBackdrop) Color.Black.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f), CircleShape),
             contentAlignment = Alignment.Center
         ) { Icon(icon, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp)) }
         // Icon pinned top, text pinned bottom when the card is taller (e.g. Book with slots).
         Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 2)
+        Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = if (onBackdrop) 0.7f else 0.5f), maxLines = 2)
     }
 }
 
@@ -1259,7 +1305,20 @@ private fun BookCardTop(
     framed: Boolean,
 ) {
     // The coach's card: their cover photo, or the default backdrop when they haven't added one.
-    BookCoverCard(coach?.logoUrl?.takeIf { it.isNotBlank() }, coach?.displayName.orEmpty(), bookDetails(coach), slots, loading, framed)
+    BookCoverCard(coach?.logoUrl?.takeIf { it.isNotBlank() }, coach?.displayName.orEmpty(), bookDetails(coach),
+        bookNotice(coach), loading, framed)
+}
+
+private data class BookNotice(val text: String, val closed: Boolean)
+
+/** The line under the Book card's name: closed days that are on now or start within two weeks. */
+private fun bookNotice(coach: com.vasilisneo.trackstar.data.api.BookingProfile?): BookNotice? {
+    val today = LocalDate.now()
+    val c = coach?.closures.orEmpty().filter { it.endDate >= today.toString() && it.startDate <= today.plusDays(14).toString() }
+        .minByOrNull { it.startDate } ?: return null
+    val text = trf("Closed %s", c.rangeText)
+    val label = c.label.trim()
+    return BookNotice(if (label.isEmpty()) text else "$text · $label", closed = true)
 }
 
 /** Under the business name: the gym, and the coach when the business has its own name —
@@ -1422,14 +1481,15 @@ private fun BookHalfTile(
 }
 
 // Full width, like a business card: the coach's cover as a banner (or the default backdrop), nothing
-// written over it; below, the business name, gym and coach, the Book button and the next open slots.
+// written over it; below, the business name, gym and coach, the Book button and, when the coach
+// is closed soon, a notice.
 // Unframed when the booked strip extends the card (the card draws the background then). iOS: bookCoverCard.
 @Composable
 private fun BookCoverCard(
     cover: String?,
     name: String,
     details: String?,
-    slots: List<com.vasilisneo.trackstar.data.api.SlotResponse>,
+    notice: BookNotice?,
     loading: Boolean,
     framed: Boolean = true,
 ) {
@@ -1438,7 +1498,7 @@ private fun BookCoverCard(
         com.vasilisneo.trackstar.ui.screens.main.coach.BookingCoverBackdrop(cover,
             Modifier.fillMaxWidth().height(com.vasilisneo.trackstar.ui.screens.main.coach.BookingBannerHeight).clip(RoundedCornerShape(14.dp)),
             iconSize = 44.dp)
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     androidx.compose.material3.Text(name.ifBlank { tr("Book session") }, fontSize = 17.sp, fontWeight = FontWeight.Bold,
@@ -1447,23 +1507,21 @@ private fun BookCoverCard(
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.clip(CircleShape).background(TrackstarAccent).padding(horizontal = 18.dp).height(36.dp),
+                Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.18f))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).padding(horizontal = 18.dp).height(36.dp),
                     contentAlignment = Alignment.Center) {
                     Text("Book", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
-            if (slots.isEmpty()) {
-                Text("Reserve a slot with your coach.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                slots.take(2).forEach { slot ->
-                    Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 10.dp).height(28.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Text(slotDayTime(slot), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        Spacer(Modifier.width(4.dp))
-                        androidx.compose.material3.Text(trf("%s left", slot.remaining), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.5f))
-                    }
-                }
+            if (notice != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f))
+                .padding(horizontal = 12.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (notice.closed) Icons.Default.EventBusy else Icons.Default.CalendarMonth, null, Modifier.size(14.dp),
+                    tint = if (notice.closed) Color(0xFFFF9F0A) else Color.White.copy(alpha = 0.6f))
+                Spacer(Modifier.width(8.dp))
+                // Scrolls like a ticker when it doesn't fit (iOS: MarqueeText).
+                androidx.compose.material3.Text(notice.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f),
+                    maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200,
+                        repeatDelayMillis = 1200, spacing = androidx.compose.foundation.MarqueeSpacing(40.dp), velocity = 30.dp))
             }
         }
     }
@@ -1864,79 +1922,3 @@ private fun StatColumn(label: String, value: String) {
         Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f))
     }
 }
-
-// Mirrors SessionCardView.swift: header (checkmark + "Session Complete" + duration), per-
-// exercise summary rows, footer divider + counts.
-@Composable
-private fun CompletedSessionCard(session: PlannedSessionResponse, completed: WorkoutSessionResponse) {
-    val exercises = completed.sessionData?.exercises.orEmpty()
-    val totalSets = exercises.sumOf { it.sets.size }
-    val completedSets = exercises.sumOf { ex -> ex.sets.count { it.actualPerformance != null } }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardFill)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = CompletedGreen, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.padding(start = 4.dp))
-            Text("Session Complete", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                formatDuration(completed.durationSeconds ?: 0),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                color = Color.White.copy(alpha = 0.55f)
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            exercises.forEach { exercise ->
-                val done = exercise.sets.count { it.actualPerformance != null }
-                val total = exercise.sets.size
-                val allDone = total > 0 && done == total
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Icon(
-                        if (allDone) Icons.Filled.Check else Icons.Filled.MoreHoriz,
-                        contentDescription = null,
-                        tint = if (allDone) CompletedGreen else Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.padding(start = 8.dp))
-                    Text(exercise.name, fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                    Text(
-                        "$done/$total",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (allDone) CompletedGreen.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.4f)
-                    )
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                trf("%1\$s/%2\$s sets · %3\$s exercises", completedSets, totalSets, exercises.size),
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.4f)
-            )
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-private fun formatDuration(totalSeconds: Int): String {
-    val h = totalSeconds / 3600
-    val m = (totalSeconds % 3600) / 60
-    val s = totalSeconds % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
-
-private val CompletedGreen = Color(0xFF34C759)

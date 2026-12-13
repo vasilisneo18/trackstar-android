@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.MilitaryTech
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeCell
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeDragContainer
 import com.vasilisneo.trackstar.ui.screens.main.workout.homeJiggle
@@ -131,6 +132,8 @@ fun AthletesScreen(
     onOpenCheckIns: () -> Unit = {},
     viewModel: AthletesViewModel = viewModel(),
 ) {
+    val coachTests by com.vasilisneo.trackstar.data.tests.TestStore.coachTests.collectAsState()
+    val extras: (ProfileResponse) -> AthleteExtras = { athleteExtras(viewModel, coachTests, it) }
     val bookingProfile by BookingProfileStore.profile.collectAsState(null)
     val bookingLoadFailed by BookingProfileStore.loadFailed.collectAsState(false)
     /** Set up and on: clients can book (the "coming up" page and the widget's numbers show). */
@@ -407,6 +410,7 @@ fun AthletesScreen(
                                     } else null,
                                     athletes = pagerAthletes,
                                     summaries = summaries,
+                                    extras = extras,
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                 )
                             }
@@ -432,6 +436,7 @@ fun AthletesScreen(
                             TeamCard(
                                 athletes = athletes,
                                 summaries = viewModel.weeklySummaries,
+                                extras = extras,
                                 onSeeAll = onSeeAll,
                                 onAthleteClick = onAthleteClick,
                                 onAthleteLongClick = { athleteToRemove = it },
@@ -550,6 +555,7 @@ fun AllAthletesScreen(
     viewModel: AthletesViewModel = viewModel(),
 ) {
     val athletes = viewModel.athletes
+    val coachTests by com.vasilisneo.trackstar.data.tests.TestStore.coachTests.collectAsState()
     var athleteToRemove by remember { mutableStateOf<ProfileResponse?>(null) }
 
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
@@ -574,6 +580,7 @@ fun AllAthletesScreen(
                                 AthleteRow(
                                     athlete = athlete,
                                     summary = athlete.id?.let { viewModel.weeklySummaries[it] },
+                                    extras = athleteExtras(viewModel, coachTests, athlete),
                                     onClick = { onAthleteClick(athlete) },
                                     onLongClick = { athleteToRemove = athlete },
                                 )
@@ -677,6 +684,7 @@ private fun CoachAthletePager(
     leadingComingUp: (@Composable () -> Unit)?,
     athletes: List<ProfileResponse>,
     summaries: Map<String, AthleteWeeklySummary>,
+    extras: (ProfileResponse) -> AthleteExtras,
     modifier: Modifier = Modifier,
 ) {
     val hasLead = leadingComingUp != null
@@ -700,7 +708,7 @@ private fun CoachAthletePager(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { leadingComingUp!!() }
             } else {
                 val athlete = athletes[real - leadCount]
-                AthletePagerPage(athlete, athlete.id?.let { summaries[it] })
+                AthletePagerPage(athlete, athlete.id?.let { summaries[it] }, extras(athlete))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -719,7 +727,7 @@ private fun CoachAthletePager(
 }
 
 @Composable
-private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySummary?) {
+private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySummary?, extras: AthleteExtras) {
     val name = athlete.fullName
     val color = remember(name) { AvatarPalette[(name.sumOf { it.code }).mod(AvatarPalette.size)] }
     Column(
@@ -732,7 +740,8 @@ private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySum
         }
         Spacer(Modifier.height(10.dp))
         Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
-        if (summary?.hasSessionToday == true) {
+        // A planned session today, or one they're booked on.
+        if (summary?.hasSessionToday == true || extras.next?.date == java.time.LocalDate.now().toString()) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.EventAvailable, null, tint = Color(0xFF34C759), modifier = Modifier.size(13.dp))
@@ -740,11 +749,40 @@ private fun AthletePagerPage(athlete: ProfileResponse, summary: AthleteWeeklySum
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            trf("%1\$s planned · %2\$s done", summary?.plannedCount ?: 0, summary?.completedCount ?: 0),
-            fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f),
-        )
+        Text(athleteWeekLine(summary, extras), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+        extras.next?.let { next ->
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.Schedule, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(13.dp))
+                Text(trf("Next session %1\$s · %2\$s", relativeDay(next.date), displayTime(next.startTime)), fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+            }
+        }
     }
+}
+
+/** What the Team rows and pages show besides the plan: bookings this week, tests to do, next booking. */
+internal data class AthleteExtras(val booked: Int = 0, val openTests: Int = 0, val next: SlotResponse? = null)
+
+internal fun athleteExtras(
+    vm: AthletesViewModel,
+    tests: List<com.vasilisneo.trackstar.data.tests.CoachTestView>,
+    athlete: ProfileResponse,
+): AthleteExtras {
+    val id = athlete.id ?: return AthleteExtras()
+    return AthleteExtras(vm.bookedThisWeek(id), com.vasilisneo.trackstar.data.tests.TestStore.openCount(tests, id), vm.nextBooking(id))
+}
+
+/** "2 planned · 1 done · 2 booked · 1 test" — only the parts the coach uses. */
+private fun athleteWeekLine(summary: AthleteWeeklySummary?, extras: AthleteExtras): String {
+    val planned = summary?.plannedCount ?: 0
+    val done = summary?.completedCount ?: 0
+    val parts = buildList {
+        if (planned > 0 || done > 0) add(trf("%1\$s planned · %2\$s done", planned, done))
+        if (extras.booked > 0) add(if (extras.booked == 1) tr("1 booked") else trf("%s booked", extras.booked))
+        if (extras.openTests > 0) add(if (extras.openTests == 1) tr("1 test") else trf("%s tests", extras.openTests))
+    }
+    return if (parts.isEmpty()) tr("Nothing this week") else parts.joinToString(" · ")
 }
 
 private fun relativeDay(iso: String): String {
@@ -765,6 +803,7 @@ private fun relativeDay(iso: String): String {
 private fun TeamCard(
     athletes: List<ProfileResponse>,
     summaries: Map<String, AthleteWeeklySummary>,
+    extras: (ProfileResponse) -> AthleteExtras,
     onSeeAll: () -> Unit,
     onAthleteClick: (ProfileResponse) -> Unit,
     onAthleteLongClick: (ProfileResponse) -> Unit,
@@ -786,6 +825,7 @@ private fun TeamCard(
                 AthleteRow(
                     athlete = athlete,
                     summary = athlete.id?.let { summaries[it] },
+                    extras = extras(athlete),
                     onClick = { onAthleteClick(athlete) },
                     onLongClick = { onAthleteLongClick(athlete) },
                 )
@@ -810,6 +850,7 @@ private fun TeamCard(
 private fun AthleteRow(
     athlete: ProfileResponse,
     summary: AthleteWeeklySummary?,
+    extras: AthleteExtras,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -827,12 +868,22 @@ private fun AthleteRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
             if (summary != null) {
+                // Only what the coach uses: the plan's numbers when there's a plan, bookings, tests.
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryStat(Icons.Filled.CalendarMonth, "${summary.plannedCount} planned", Color.White.copy(alpha = 0.55f))
-                    SummaryStat(
-                        Icons.Filled.CheckCircle, "${summary.completedCount} done",
-                        if (summary.completedCount > 0) Color(0xFF34C759) else Color.White.copy(alpha = 0.35f),
-                    )
+                    val hasPlan = summary.plannedCount > 0 || summary.completedCount > 0
+                    if (hasPlan) {
+                        SummaryStat(Icons.Filled.CalendarMonth, "${summary.plannedCount} planned", Color.White.copy(alpha = 0.55f))
+                        SummaryStat(
+                            Icons.Filled.CheckCircle, "${summary.completedCount} done",
+                            if (summary.completedCount > 0) Color(0xFF34C759) else Color.White.copy(alpha = 0.35f),
+                        )
+                    }
+                    if (extras.booked > 0) SummaryStat(Icons.Filled.Schedule,
+                        if (extras.booked == 1) tr("1 booked") else trf("%s booked", extras.booked), Color.White.copy(alpha = 0.55f))
+                    if (extras.openTests > 0) SummaryStat(Icons.Filled.MilitaryTech,
+                        if (extras.openTests == 1) tr("1 test") else trf("%s tests", extras.openTests), Color(0xFFFF9500))
+                    if (!hasPlan && extras.booked == 0 && extras.openTests == 0)
+                        Text(tr("Nothing this week"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.35f))
                 }
             } else {
                 // Reserve the pills' height while summaries load, so the row doesn't grow (and shove

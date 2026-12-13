@@ -93,6 +93,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.Brush
@@ -208,6 +210,73 @@ fun AppSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
                 .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.3f)))
         }
     }
+}
+
+/** AppSheet's look, drawn in the app's own window (ScreenOverlay) instead of a sheet window, for
+ *  content with a live map: a map is a SurfaceView, and in a separate sheet window it showed the
+ *  screen underneath while the sheet moved. Scrolling or panning the map never moves this sheet —
+ *  it closes from the grabber (drag down), the X, back, or a tap above it. iOS: .sheet. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun LockedSheet(onDismissRequest: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val bottom = with(density) { WindowInsets.systemBars.getBottom(this).toDp() }
+    val scope = rememberCoroutineScope()
+    val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
+    // 0 = off screen, 1 = open.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val close: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch { progress.animateTo(0f, androidx.compose.animation.core.tween(260)); dismiss() }
+        }
+    }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val shown = com.vasilisneo.trackstar.ui.components.ScreenOverlay {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val sheetHeight = maxHeight * 0.93f
+            val sheetPx = with(density) { sheetHeight.toPx() }
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = progress.value }
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null, onClick = close)
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetHeight)
+                    .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - progress.value) * sheetPx + dragY.value).toInt()) }
+                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                    .trackstarBackground()
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalBarInsets provides BarInsets(12.dp, bottom), NoRipple) { content(close) }
+                // Grabber — the only place a drag moves the sheet.
+                Box(
+                    Modifier.align(Alignment.TopCenter).width(140.dp).height(30.dp)
+                        .draggable(
+                            state = androidx.compose.foundation.gestures.rememberDraggableState { d ->
+                                scope.launch { dragY.snapTo((dragY.value + d).coerceAtLeast(0f)) }
+                            },
+                            orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                            onDragStopped = { velocity ->
+                                if (dragY.value > sheetPx * 0.25f || velocity > 1500f) close()
+                                else dragY.animateTo(0f)
+                            },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(Modifier.padding(top = 8.dp).width(36.dp).height(5.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.3f)))
+                }
+            }
+        }
+    }
+    if (shown) androidx.activity.compose.BackHandler(onBack = close)
+    else AppSheet(onDismissRequest = onDismissRequest) { content(onDismissRequest) }
 }
 
 fun ActivityType.icon(): ImageVector = when (this) {
@@ -383,7 +452,7 @@ fun ActivityCarouselCard(activities: List<RecordedActivity>, onOpen: (RecordedAc
 /** One activity in the carousel: name and start time, then distance / time / pace, then a large
  *  map of the route (iOS: ActivityCarouselCard.page(for:)). */
 @Composable
-private fun ActivityCarouselPage(a: RecordedActivity, onOpen: (RecordedActivity) -> Unit) {
+internal fun ActivityCarouselPage(a: RecordedActivity, onOpen: (RecordedActivity) -> Unit) {
     val open = { onOpen(a) }
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -844,6 +913,23 @@ private fun rememberCompass(): Float? {
     return heading
 }
 
+/** Shown over a map until it has drawn (the dark style's land colour), instead of a blank flash. */
+internal val MapCover = Color(0xFF1D2533)
+
+/** The route's start (green) and finish (white) dots, ringed in black — iOS's map image does the same. */
+@Composable
+@com.google.maps.android.compose.GoogleMapComposable
+fun RouteEnds(route: List<LatLng>) {
+    if (route.size < 2) return
+    listOf(route.first() to Color(0xFF34C759), route.last() to Color.White).forEachIndexed { i, (point, color) ->
+        val state = com.google.maps.android.compose.rememberMarkerState(key = "route-end-$i-${point.latitude},${point.longitude}", position = point)
+        com.google.maps.android.compose.MarkerComposable(i, point, state = state, anchor = androidx.compose.ui.geometry.Offset(0.5f, 0.5f),
+            zIndex = 4f + i) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(2.dp).clip(CircleShape).background(color))
+        }
+    }
+}
+
 /** My position on the recording map: a small white disc with an arrow the way I'm heading (a dot
  *  until there's a heading). Flat, so it turns with the map. */
 @Composable
@@ -972,8 +1058,8 @@ fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 /** A saved activity's detail, as a full-screen dialog. */
 @Composable
 fun ActivityDetailDialog(activity: RecordedActivity, onClose: () -> Unit) {
-    AppSheet(onDismissRequest = onClose) {
-        ActivityDetailContent(activity = activity, onDelete = { ActivityStore.delete(activity); onClose() }, onClose = onClose)
+    LockedSheet(onDismissRequest = onClose) { close ->
+        ActivityDetailContent(activity = activity, onDelete = { ActivityStore.delete(activity); close() }, onClose = close)
     }
 }
 
@@ -998,6 +1084,9 @@ fun ActivityDetailContent(
     // Steps from Health Connect during a run / walk / hike (null until loaded, or when there are none).
     var steps by remember { mutableStateOf<Int?>(null) }
     var googleMap by remember { mutableStateOf<com.google.android.gms.maps.GoogleMap?>(null) }
+    // Until the map has drawn its first frame. On a phone the map draws behind the sheet's window,
+    // so before then it shows whatever is under the sheet (Home) — a dark cover hides that.
+    var mapDrawn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val iconPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(shown.icon())
     val route = remember(shown.polyline) { shown.coordinates }
@@ -1065,7 +1154,7 @@ fun ActivityDetailContent(
     val camera = rememberCameraPositionState()
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 76.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 76.dp, bottom = 40.dp + LocalBarInsets.current.bottom),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(top = LocalBarInsets.current.top)
         ) {
@@ -1094,6 +1183,7 @@ fun ActivityDetailContent(
                                 ?: (ActivityRecorder.snapshot.value.lastLocation ?: LatLng(35.17, 33.36)).let {
                                     camera.move(CameraUpdateFactory.newLatLngZoom(it, 15f))
                                 }
+                            scope.launch { kotlinx.coroutines.delay(150); mapDrawn = true }
                         },
                     ) {
                         @OptIn(com.google.maps.android.compose.MapsComposeExperimentalApi::class)
@@ -1104,11 +1194,16 @@ fun ActivityDetailContent(
                         if (isHike && route.size > 1) MapPolyline(points = route, color = Color.White, width = 18f, zIndex = 1f)
                         if (route.size > 1) MapPolyline(points = route, color = if (pistes.isEmpty()) TrackstarAccent else Color.White.copy(alpha = 0.95f),
                             width = if (pistes.isEmpty()) 12f else 6f, zIndex = 2f)
+                        RouteEnds(route)
                         // The part a suggestion would cut off (orange) or split off (blue).
                         suggestion?.cutIndex?.takeIf { it in 0 until route.size - 1 }?.let { h ->
                             MapPolyline(points = route.subList(h, route.size), color = if (suggestion.isDrive) SuggestOrange else SuggestCyan,
                                 width = 14f, zIndex = 3f)
                         }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(!mapDrawn, enter = androidx.compose.animation.EnterTransition.None,
+                        exit = androidx.compose.animation.fadeOut(), modifier = Modifier.matchParentSize()) {
+                        Box(Modifier.fillMaxSize().background(MapCover))
                     }
                     if (pistes.isNotEmpty() || trails.isNotEmpty()) OsmAttribution(Modifier.align(Alignment.BottomEnd))
                     mapOverlay?.invoke(camera)

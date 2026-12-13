@@ -90,6 +90,25 @@ class AthletesViewModel(
         return coachSlots.filter { it.date >= today && it.date < end }.sumOf { it.remaining }
     }
 
+    /** Sessions this client is booked on this week (Monday to Sunday), for the Team rows. */
+    fun bookedThisWeek(athleteId: String): Int {
+        val start = LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+        val from = start.toString()
+        val to = start.plusDays(7).toString()
+        return coachSlots.count { s -> s.date >= from && s.date < to && s.attendees.orEmpty().any { it.athleteId == athleteId } }
+    }
+
+    /** The client's next booked session, now or later — for their page in the carousel. */
+    fun nextBooking(athleteId: String): SlotResponse? {
+        val now = java.time.LocalDateTime.now()
+        val today = now.toLocalDate().toString()
+        val nowHHmm = "%02d:%02d".format(now.hour, now.minute)
+        return coachSlots
+            .filter { s -> s.attendees.orEmpty().any { it.athleteId == athleteId } }
+            .filter { it.date > today || (it.date == today && it.endTime > nowHHmm) }
+            .minByOrNull { it.date + it.startTime }
+    }
+
     // This week's team totals — completed and planned across the roster.
     val finishedSessionsCount: Int
         get() = weeklySummaries.values.sumOf { it.completedCount }

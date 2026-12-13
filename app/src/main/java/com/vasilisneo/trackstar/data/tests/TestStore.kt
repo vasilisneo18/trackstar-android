@@ -22,6 +22,11 @@ object TestStore {
     val pendingMyTest = MutableStateFlow<String?>(null)
     val pendingCoachTest = MutableStateFlow<String?>(null)
 
+    /** Tests a client still owes a result on — the latest round of each, for the Team rows. */
+    fun openCount(tests: List<CoachTestView>, athleteId: String): Int =
+        tests.groupBy { it.seriesId }.values.mapNotNull { r -> r.maxByOrNull { it.round } }
+            .count { it.waitingIds?.contains(athleteId) == true }
+
     suspend fun loadCoach() {
         (apiCall { api.coachTests() } as? ApiResult.Success)?.let { _coachTests.value = it.data }
     }
