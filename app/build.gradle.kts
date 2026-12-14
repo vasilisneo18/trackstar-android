@@ -62,7 +62,7 @@ android {
         // versionCode is Play's internal build counter — it MUST increase on every upload and is
         // not user-facing. versionName is the public "1.0.0" shown on the store; bump it only for
         // real marketing releases, not per test build.
-        versionCode = 34
+        versionCode = 35
         versionName = "1.3.1"
 
         buildConfigField("String", "REVENUECAT_API_KEY", "\"$revenueCatApiKey\"")

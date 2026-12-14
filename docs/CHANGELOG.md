@@ -8,7 +8,7 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
-## [34] (1.3.1) — 2026-12-13
+## [35] (1.3.1) — 2026-12-13
 _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes for the store: below._
 
 **Play release notes (en-US):**
