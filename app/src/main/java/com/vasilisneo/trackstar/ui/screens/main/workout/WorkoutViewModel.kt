@@ -149,7 +149,7 @@ class WorkoutViewModel(
     val coachDaySlots: List<com.vasilisneo.trackstar.data.api.SlotResponse>
         get() {
             if (selectedDate.isBefore(LocalDate.now())) return emptyList()
-            return coachSlots.filter { it.date == selectedDate.toString() }.sortedBy { it.startTime }
+            return coachSlots.filter { it.date == selectedDate.toString() && !it.isCancelled }.sortedBy { it.startTime }
         }
 
     fun loadCoachSlots() {

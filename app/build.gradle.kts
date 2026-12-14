@@ -164,6 +164,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Google Maps in Compose (activity routes, piste maps, group live map).
     implementation("com.google.maps.android:maps-compose:6.2.1")
+    // Play In-App Updates — "Update available" when a newer version is on the store.
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
     implementation("com.google.android.gms:play-services-maps:19.0.0")
     // Health Connect forces the `listenablefuture` coordinate to Guava's empty marker; add real
     // Guava so CameraX (QR scanner) still finds ListenableFuture on the compile classpath.

@@ -19,6 +19,7 @@ _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes f
 • A warning when you add a session at the same time as another
 • Activity maps: start and finish points; the opened activity stays put while you pan the map
 • Steps no longer asks for access on future weeks
+• Cancelled sessions no longer show as on today
 • Smaller fixes
 ```
 ### Added
@@ -28,6 +29,7 @@ _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes f
 - **Coach Team rows** — sessions booked this week, open tests (backend `waitingIds`) and the
   next session, only where they apply; "Session today" also counts bookings.
 - **Activity maps** — green start and white finish dots on the card and detail maps.
+- **Update prompt** — Play In-App Updates (immediate flow), once per new version.
 - **Booking** — overlap warning; closed-soon notice on the Book card; a new week opens on its
   Monday (or today in the current week).
 
@@ -42,6 +44,8 @@ _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes f
 ### Fixed
 - Steps: no "Check access" on weeks that haven't started.
 - Activity detail: Delete activity clears the 3-button navigation bar.
+- Cancelled sessions left out of the coach's Home strip, Session booking widget numbers, Team
+  rows and the close-days warning.
 
 ## [33] (1.3.0) — 2026-12-11
 _iOS 1.3.0 parity: coaching, booking and diet. Before release, update the Play declarations:

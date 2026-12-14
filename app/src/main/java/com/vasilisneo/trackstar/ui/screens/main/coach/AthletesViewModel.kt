@@ -178,9 +178,10 @@ class AthletesViewModel(
         viewModelScope.launch {
             // Cached slots first, then network — same instant-paint reasoning as the roster.
             if (nextUpcomingSession == null) {
-                bookingRepo.cachedMySlots()?.let { nextUpcomingSession = pickUpcoming(it); coachSlots = it }
+                bookingRepo.cachedMySlots()?.filterNot { it.isCancelled }?.let { nextUpcomingSession = pickUpcoming(it); coachSlots = it }
             }
-            val slots = (bookingRepo.mySlots() as? ApiResult.Success)?.data.orEmpty()
+            // Cancelled sessions stay on the schedule but don't run — none of the counts use them.
+            val slots = (bookingRepo.mySlots() as? ApiResult.Success)?.data.orEmpty().filterNot { it.isCancelled }
             nextUpcomingSession = pickUpcoming(slots)
             coachSlots = slots
         }

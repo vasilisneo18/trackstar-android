@@ -278,7 +278,7 @@ private fun AddClosureSheet(onClose: () -> Unit) {
     }
     // Sessions with athletes booked on the chosen days (still to come).
     val bookedInRange = coachSlots.orEmpty().filter {
-        it.date >= maxOf(first, today).toString() && it.date <= last.toString() && it.capacity - it.remaining > 0
+        it.date >= maxOf(first, today).toString() && it.date <= last.toString() && it.capacity - it.remaining > 0 && !it.isCancelled
     }
     val reasonLabel = label.trim().ifEmpty { tr("Closed") }
 

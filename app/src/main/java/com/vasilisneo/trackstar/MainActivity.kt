@@ -1,5 +1,7 @@
 package com.vasilisneo.trackstar
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import android.net.Uri
 import android.os.Bundle
@@ -99,6 +101,18 @@ class MainActivity : ComponentActivity() {
     // Android 13+ requires runtime consent to post notifications; harmless no-op below that.
     private val requestNotificationPermission =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+
+    // Play's update screen (UpdateChecker); its result needs nothing from us.
+    private val updateLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { }
+
+    override fun onResume() {
+        super.onResume()
+        // A newer version on Play: ask once (on launch and whenever the app comes back).
+        lifecycleScope.launch {
+            com.vasilisneo.trackstar.data.update.UpdateChecker.check(this@MainActivity, updateLauncher)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
