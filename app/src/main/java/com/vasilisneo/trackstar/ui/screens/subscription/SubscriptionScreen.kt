@@ -7,6 +7,7 @@ package com.vasilisneo.trackstar.ui.screens.subscription
 // configured), "Start Free Trial" runs a real purchase, and Restore Purchases / current-plan states
 // work. The hardcoded EUR values below are the fallbacks shown before live pricing loads.
 
+import androidx.compose.runtime.LaunchedEffect
 import com.vasilisneo.trackstar.ui.components.LoadingLabel
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
@@ -139,11 +140,12 @@ private fun openManageUrl(context: android.content.Context, url: String) {
 
 // Message for a comped-grant holder who taps to upgrade: they already hold the plan free, so there's
 // nothing to buy until the grant ends.
-private fun grantUpgradeMessage(planName: String, expiry: java.util.Date?): String {
+private fun grantUpgradeMessage(planName: String, expiry: java.util.Date?, grantedBy: String?): String {
     val until = expiry?.let {
         " until " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(it)
     } ?: ""
-    return "You have $planName free$until. You can purchase a subscription once your grant expires."
+    val from = grantedBy?.let { " from $it" } ?: ""
+    return "You have $planName free$from$until. You can purchase a subscription once your grant expires."
 }
 
 private fun featureIcon(feature: String): ImageVector {
@@ -191,10 +193,19 @@ fun SubscriptionScreen(
     val isApplePlan = managementUrl?.contains("apple", ignoreCase = true) == true
     val isGrantPlan = currentPlan != AppPlan.FREE && managementUrl == null
 
+    // Who granted the plan (a coach who got it for their athletes); null = Trackstar.
+    var grantedBy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentPlan) {
+        if (currentPlan != AppPlan.FREE) {
+            grantedBy = (com.vasilisneo.trackstar.data.auth.ProfileRepository().getProfile()
+                as? com.vasilisneo.trackstar.data.auth.ApiResult.Success)?.data?.grantedBy
+        }
+    }
+
     // Caption above the CTA — only when it adds information (cross-platform Apple, or a grant).
     val subscribedCaption = when {
         isApplePlan -> "Subscribed on Apple"
-        isGrantPlan -> "Plan granted by Trackstar"
+        isGrantPlan -> trf("Plan granted by %s", grantedBy ?: "Trackstar")
         else -> null
     }
     // Human name of the plan you currently hold (for the grant/downgrade dialogs).
@@ -292,7 +303,7 @@ fun SubscriptionScreen(
                                 // Free → straight to purchase.
                                 currentPlan == AppPlan.FREE -> showBilling = true
                                 // Comped grant (paid plan, no store URL) → nothing to buy yet.
-                                url == null -> manageInfoMessage = grantUpgradeMessage(currentTierName, currentPlanExpiry)
+                                url == null -> manageInfoMessage = grantUpgradeMessage(currentTierName, currentPlanExpiry, grantedBy)
                                 // Bought on Apple → must cancel there before buying on Android.
                                 url.contains("apple", ignoreCase = true) -> manageInfoMessage =
                                     "This subscription was purchased on Apple. To subscribe on Android, cancel it from your Apple subscriptions first, then come back and purchase here."
