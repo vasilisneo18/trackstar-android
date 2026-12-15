@@ -5,6 +5,9 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // workouts, reusing the Stats history week list + SessionReportScreen); Plan and Diet tabs are
 // placeholders until their athlete-scoped editing lands.
 
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.ui.draw.alpha
+import com.vasilisneo.trackstar.data.api.ProfileResponse
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.animation.AnimatedVisibility
@@ -77,6 +80,14 @@ private enum class AthleteTab(val label: String, val icon: ImageVector) {
     PROFILE("Profile", Icons.Filled.Person),
 }
 
+/** What the athlete shares with their coach (they choose in My Coach); the profile always shows. */
+private fun ProfileResponse?.shares(tab: AthleteTab): Boolean = when (tab) {
+    AthleteTab.PROFILE -> true
+    AthleteTab.PLAN -> this?.sharesPlan ?: true
+    AthleteTab.SESSIONS, AthleteTab.PROGRESS -> this?.sharesHistory ?: false
+    AthleteTab.DIET -> this?.sharesDiet ?: false
+}
+
 @Composable
 fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
     val vm: AthleteDetailViewModel = viewModel(key = athleteId) { AthleteDetailViewModel(athleteId) }
@@ -104,6 +115,8 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
             AthleteDashboard(
                 name = name, email = email, notes = vm.notes,
                 planVm = planVm, dietVm = dietVm, sessions = vm.sessions,
+                shared = { vm.athlete.shares(it) },
+                notSharedText = notSharedText(vm.athlete),
                 onBack = onBack, onOpen = { tab = it },
             )
         } else {
@@ -112,7 +125,7 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp)) {
                     GlassCircleIconButton(onClick = { tab = null }, contentDescription = "Back", icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft)
                     Text(name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 10.dp).weight(1f))
-                    if (current == AthleteTab.PLAN) {
+                    if (current == AthleteTab.PLAN && vm.athlete.shares(AthleteTab.PLAN)) {
                         GlassCircleIconButton(onClick = { showTemplatePicker = true }, contentDescription = "Apply template", icon = Icons.Filled.ContentCopy)
                     } else {
                         Spacer(modifier = Modifier.size(44.dp))
@@ -122,7 +135,7 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
                 com.vasilisneo.trackstar.ui.components.OfflineBanner()
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    when (current) {
+                    if (!vm.athlete.shares(current)) NotShared(vm.athlete) else when (current) {
                         AthleteTab.SESSIONS -> SessionsWeekList(vm.sessions) { reportSession = it }
                         AthleteTab.PLAN -> AthletePlanTab(viewModel = planVm)
                         AthleteTab.PROGRESS -> AthleteProgressTab(sessions = vm.sessions)
@@ -169,6 +182,28 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
     }
 }
 
+// MARK: - Not shared
+
+private fun firstNameOf(a: ProfileResponse?): String = a?.firstName?.ifBlank { null } ?: tr("This athlete")
+
+private fun notSharedText(a: ProfileResponse?): String = trf("Not shared by %s", firstNameOf(a))
+
+@Composable
+private fun NotShared(a: ProfileResponse?) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(top = 80.dp),
+    ) {
+        Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.25f), modifier = Modifier.size(32.dp))
+        Text(notSharedText(a), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(
+            trf("%s can share it from their profile, under My Coach.", firstNameOf(a)),
+            fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center,
+        )
+    }
+}
+
 // MARK: - Dashboard (cards instead of tabs)
 
 @Composable
@@ -179,6 +214,8 @@ private fun AthleteDashboard(
     planVm: WeeklyPlanViewModel,
     dietVm: DietViewModel,
     sessions: List<WorkoutSessionResponse>,
+    shared: (AthleteTab) -> Boolean,
+    notSharedText: String,
     onBack: () -> Unit,
     onOpen: (AthleteTab) -> Unit,
 ) {
@@ -224,23 +261,32 @@ private fun AthleteDashboard(
                 Text(coachingSinceLine(notes), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f), modifier = Modifier.padding(top = 2.dp))
             }
         }
-        item { AthleteDashCard(AthleteTab.PLAN.icon, "Weekly Plan", planSub, Icons.Filled.CheckCircle, planDetail) { onOpen(AthleteTab.PLAN) } }
-        item { AthleteDashCard(AthleteTab.SESSIONS.icon, "Sessions", sessionsSub, Icons.Filled.Schedule, sessionsDetail) { onOpen(AthleteTab.SESSIONS) } }
-        item { AthleteDashCard(AthleteTab.PROGRESS.icon, "Progress", "Strength trends per exercise", Icons.Filled.BarChart, progressDetail) { onOpen(AthleteTab.PROGRESS) } }
-        item { AthleteDashCard(AthleteTab.DIET.icon, "Diet Plan", dietSub, null, null) { onOpen(AthleteTab.DIET) } }
-        item { AthleteDashCard(AthleteTab.PROFILE.icon, "Profile", profileSub, Icons.Filled.HealthAndSafety, profileDetail) { onOpen(AthleteTab.PROFILE) } }
+        // A section the athlete keeps private shows "Not shared by …" and doesn't open.
+        @Composable
+        fun card(tab: AthleteTab, title: String, sub: String, detailIcon: ImageVector?, detail: String?) {
+            val on = shared(tab)
+            AthleteDashCard(tab.icon, title, if (on) sub else notSharedText, detailIcon, if (on) detail else null,
+                locked = !on) { onOpen(tab) }
+        }
+        item { card(AthleteTab.PLAN, "Weekly Plan", planSub, Icons.Filled.CheckCircle, planDetail) }
+        item { card(AthleteTab.SESSIONS, "Sessions", sessionsSub, Icons.Filled.Schedule, sessionsDetail) }
+        item { card(AthleteTab.PROGRESS, "Progress", "Strength trends per exercise", Icons.Filled.BarChart, progressDetail) }
+        item { card(AthleteTab.DIET, "Diet Plan", dietSub, null, null) }
+        item { card(AthleteTab.PROFILE, "Profile", profileSub, Icons.Filled.HealthAndSafety, profileDetail) }
     }
 }
 
 @Composable
 private fun AthleteDashCard(
     icon: ImageVector, title: String, subtitle: String,
-    detailIcon: ImageVector?, detailText: String?, onClick: () -> Unit,
+    detailIcon: ImageVector?, detailText: String?, locked: Boolean = false, onClick: () -> Unit,
 ) {
     val accent = TrackstarAccent
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp)
-            .clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(18.dp)
+            .alpha(if (locked) 0.6f else 1f)
+            .clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f))
+            .clickable(enabled = !locked, onClick = onClick).padding(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(modifier = Modifier.size(50.dp).background(Color.White.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {
@@ -250,7 +296,8 @@ private fun AthleteDashCard(
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 2)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+            if (locked) Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(15.dp))
+            else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
         }
         if (detailText != null) {
             Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)).padding(vertical = 0.dp))

@@ -125,10 +125,11 @@ class AthletesViewModel(
         val today = todayIndex
         return athletes.mapNotNull { a ->
             val s = a.id?.let { weeklySummaries[it] } ?: return@mapNotNull null
-            val missed = s.missed(today)
+            // Only from what the client shares: missed needs their plan and their history.
+            val missed = if (a.sharesPlan && a.sharesHistory) s.missed(today) else 0
             when {
                 missed > 0 -> AthleteAttention(a, missed)
-                s.plannedCount == 0 -> AthleteAttention(a, 0)
+                a.sharesPlan && s.plannedCount == 0 -> AthleteAttention(a, 0)
                 else -> null
             }
         }.sortedWith(compareByDescending<AthleteAttention> { it.missed > 0 }.thenByDescending { it.missed })
