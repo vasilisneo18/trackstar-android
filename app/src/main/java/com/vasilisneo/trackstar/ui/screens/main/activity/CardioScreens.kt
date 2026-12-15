@@ -134,12 +134,12 @@ fun CardioHomeCard(date: LocalDate, onRecord: () -> Unit, modifier: Modifier = M
             }
             Spacer(Modifier.width(8.dp))
             Column {
-                Text("Cardio", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Indoor", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 if (!intro) {
                     RawText(when (week.size) {
                         0 -> tr("Treadmill, bike, rower and more")
-                        1 -> tr("1 cardio session this week")
-                        else -> trf("%s cardio sessions this week", week.size)
+                        1 -> tr("1 indoor session this week")
+                        else -> trf("%s indoor sessions this week", week.size)
                     }, fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
                     if (km > 0) RawText("${ActivityFormat.distance(km)} km", fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
                 }
