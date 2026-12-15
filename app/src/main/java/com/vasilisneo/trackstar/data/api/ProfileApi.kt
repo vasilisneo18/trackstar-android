@@ -50,7 +50,18 @@ data class ProfileResponse(
     val communityTermsAccepted: Boolean? = null,   // agreed to the community guidelines
     val newSlotAlerts: Boolean? = null,    // client: push when my coach adds sessions (on unless off)
     val openSpotAlerts: Boolean? = null,   // client: push when a full session frees a spot
-)
+    // What this athlete shares with their coach: the plan unless switched off; workout history,
+    // diet and activities only once switched on. The server refuses the rest (403 not_shared).
+    val sharePlanWithCoach: Boolean? = null,
+    val shareHistoryWithCoach: Boolean? = null,
+    val shareDietWithCoach: Boolean? = null,
+    val shareActivitiesWithCoach: Boolean? = null,
+) {
+    val sharesPlan: Boolean get() = sharePlanWithCoach != false
+    val sharesHistory: Boolean get() = shareHistoryWithCoach == true
+    val sharesDiet: Boolean get() = shareDietWithCoach == true
+    val sharesActivities: Boolean get() = shareActivitiesWithCoach == true
+}
 
 // Partial profile update — mirrors com.fitnessbook.dto.UpdateProfileRequest. Only non-null fields are
 // serialized (Gson omits nulls) and applied server-side, so this doubles as a per-field patch.
@@ -71,4 +82,8 @@ data class UpdateProfileRequest(
     val notifySessionCompletions: Boolean? = null,
     val newSlotAlerts: Boolean? = null,
     val openSpotAlerts: Boolean? = null,
+    val sharePlanWithCoach: Boolean? = null,
+    val shareHistoryWithCoach: Boolean? = null,
+    val shareDietWithCoach: Boolean? = null,
+    val shareActivitiesWithCoach: Boolean? = null,
 )

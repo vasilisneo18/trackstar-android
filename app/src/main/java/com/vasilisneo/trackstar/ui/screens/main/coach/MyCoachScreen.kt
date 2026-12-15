@@ -25,6 +25,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.vasilisneo.trackstar.ui.components.SettingsGroup
+import com.vasilisneo.trackstar.ui.components.SettingsRowDivider
+import com.vasilisneo.trackstar.ui.components.SettingsSectionHeader
+import com.vasilisneo.trackstar.ui.components.SettingsToggleRow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
@@ -83,12 +93,20 @@ fun MyCoachScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
 
-            Box(modifier = Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
-                val coach = viewModel.coach
-                when {
-                    !viewModel.loaded -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f))
-                    coach != null -> CoachCard(coach)
-                    else -> EmptyState(onShowQr)
+            val coach = viewModel.coach
+            if (viewModel.loaded && coach != null) {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(top = 12.dp, bottom = 40.dp)
+                ) {
+                    CoachCard(coach)
+                    Spacer(Modifier.height(24.dp))
+                    SharingSection(viewModel, coachFirstName = coach.firstName?.ifBlank { null })
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
+                    if (!viewModel.loaded) CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f))
+                    else EmptyState(onShowQr)
                 }
             }
         }
@@ -126,6 +144,38 @@ private fun CoachCard(coach: ProfileResponse) {
             fontSize = 13.sp,
             color = Color.White.copy(alpha = 0.45f),
             textAlign = TextAlign.Center,
+        )
+    }
+}
+
+// What the athlete shares with their coach; the server refuses the rest. Same as iOS's
+// Sharing with your coach screen.
+@Composable
+private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingsSectionHeader("Sharing with your coach")
+        Text(
+            trf("Choose what %s can see. You can change this at any time.", coachFirstName ?: "your coach"),
+            fontSize = 14.sp, color = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        SettingsGroup {
+            SettingsToggleRow(Icons.Filled.FitnessCenter, "Workout plan", viewModel.sharesPlan,
+                subtitle = "Your weekly plan. Your coach can also add and change sessions.") { viewModel.setSharing(plan = it) }
+            SettingsRowDivider()
+            SettingsToggleRow(Icons.Filled.History, "Workout history", viewModel.sharesHistory,
+                subtitle = "Sessions you've logged and your progress.") { viewModel.setSharing(history = it) }
+            SettingsRowDivider()
+            SettingsToggleRow(Icons.Filled.Restaurant, "Diet", viewModel.sharesDiet,
+                subtitle = "Your diet plan and meals.") { viewModel.setSharing(diet = it) }
+            SettingsRowDivider()
+            SettingsToggleRow(Icons.Filled.Route, "Activities", viewModel.sharesActivities,
+                subtitle = "Runs, walks, rides and other recorded activities.") { viewModel.setSharing(activities = it) }
+        }
+        Text(
+            "Bookings, tests and check-ins are always shared with your coach.",
+            fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
 }

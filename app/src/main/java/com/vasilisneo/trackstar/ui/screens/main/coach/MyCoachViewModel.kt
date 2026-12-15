@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vasilisneo.trackstar.data.api.ProfileResponse
+import com.vasilisneo.trackstar.data.api.UpdateProfileRequest
+import com.vasilisneo.trackstar.data.auth.ProfileRepository
 import com.vasilisneo.trackstar.data.auth.ApiResult
 import com.vasilisneo.trackstar.data.workout.AthleteRepository
 import kotlinx.coroutines.launch
@@ -17,6 +19,17 @@ import kotlinx.coroutines.launch
 class MyCoachViewModel : ViewModel() {
 
     private val repo = AthleteRepository()
+    private val profileRepo = ProfileRepository()
+
+    // What this athlete shares with their coach (from their own profile).
+    var sharesPlan by mutableStateOf(true)
+        private set
+    var sharesHistory by mutableStateOf(false)
+        private set
+    var sharesDiet by mutableStateOf(false)
+        private set
+    var sharesActivities by mutableStateOf(false)
+        private set
 
     var coach by mutableStateOf<ProfileResponse?>(null)
         private set
@@ -26,7 +39,29 @@ class MyCoachViewModel : ViewModel() {
 
     init { fetch() }
 
+    private fun applySharing(p: ProfileResponse) {
+        sharesPlan = p.sharesPlan; sharesHistory = p.sharesHistory
+        sharesDiet = p.sharesDiet; sharesActivities = p.sharesActivities
+    }
+
+    /** Only the switches passed in change; the screen updates straight away. */
+    fun setSharing(plan: Boolean? = null, history: Boolean? = null, diet: Boolean? = null, activities: Boolean? = null) {
+        plan?.let { sharesPlan = it }; history?.let { sharesHistory = it }
+        diet?.let { sharesDiet = it }; activities?.let { sharesActivities = it }
+        viewModelScope.launch {
+            val r = profileRepo.updateProfile(UpdateProfileRequest(
+                sharePlanWithCoach = plan, shareHistoryWithCoach = history,
+                shareDietWithCoach = diet, shareActivitiesWithCoach = activities,
+            ))
+            if (r is ApiResult.Success) applySharing(r.data)
+        }
+    }
+
     fun fetch() {
+        viewModelScope.launch {
+            profileRepo.cachedProfile()?.let(::applySharing)
+            (profileRepo.getProfile() as? ApiResult.Success)?.data?.let(::applySharing)
+        }
         viewModelScope.launch {
             // Paint the cached coach first (if linked) so the card renders instantly, then refresh.
             if (coach == null) repo.cachedMyCoach()?.let { coach = it; loaded = true }
