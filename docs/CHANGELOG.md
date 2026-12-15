@@ -7,6 +7,9 @@ Entries are keyed by Play **versionCode** (with the user-facing versionName in
 parentheses). Newest first.
 
 ## [Unreleased]
+### Fixed
+- QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
+  scanning an invite now closes it once.
 
 ## [35] (1.3.1) — 2026-12-13
 _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes for the store: below._
