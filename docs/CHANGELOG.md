@@ -7,6 +7,11 @@ Entries are keyed by Play **versionCode** (with the user-facing versionName in
 parentheses). Newest first.
 
 ## [Unreleased]
+### Added
+- Sharing with your coach (My Coach): workout plan on by default; workout history, diet and
+  activities off until switched on. Coach dashboard shows "Not shared by …".
+### Changed
+- The Cardio card is now called Indoor.
 ### Fixed
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
   scanning an invite now closes it once.
