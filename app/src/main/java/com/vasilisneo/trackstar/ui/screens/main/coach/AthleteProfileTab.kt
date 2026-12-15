@@ -4,6 +4,19 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // their profile), an editable training profile + goals / injuries / coach notes (persisted to
 // /coach/athletes/{id}/notes), and a Remove Athlete action.
 
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import com.vasilisneo.trackstar.ui.theme.TrackstarAccent
+import com.vasilisneo.trackstar.ui.i18n.tr
+import com.vasilisneo.trackstar.ui.i18n.trf
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,70 +81,137 @@ private val FitnessLevels = listOf("Beginner", "Intermediate", "Advanced", "Elit
 fun AthleteProfileTab(viewModel: AthleteDetailViewModel, modifier: Modifier = Modifier) {
     val athlete = viewModel.athlete
     val notes = viewModel.notes
-
     Column(
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 40.dp),
     ) {
-        Section("Athlete") {
-            if (athlete?.sharesProfile != true) {
-                // Age, gender, height and weight are the athlete's to share (coach notes below aren't).
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
-                    Text(com.vasilisneo.trackstar.ui.i18n.trf("Not shared by %s", athlete?.firstName?.ifBlank { null } ?: com.vasilisneo.trackstar.ui.i18n.tr("This athlete")),
-                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BioCell("Age", athlete?.age?.toString() ?: "—", Modifier.weight(1f))
-                    BioCell("Gender", athlete?.gender?.replaceFirstChar { it.uppercase() } ?: "—", Modifier.weight(1f))
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BioCell("Height", athlete?.height?.let { "${it.toInt()} cm" } ?: "—", Modifier.weight(1f))
-                    BioCell("Weight", athlete?.weight?.let { "${it.toInt()} kg" } ?: "—", Modifier.weight(1f))
+        AthleteHeader(athlete, notes)
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader("Training")
+            Card {
+                StartDateRow(notes.startDate) { viewModel.updateNotes(notes.copy(startDate = it)) }
+                Divider()
+                FitnessLevelRow(notes.fitnessLevel) { viewModel.updateNotes(notes.copy(fitnessLevel = it)) }
+                Divider()
+                ProfileRow(Icons.Filled.Repeat, "Sessions per week") {
+                    Stepper(
+                        value = notes.trainingDaysPerWeek,
+                        onDecrement = { if (notes.trainingDaysPerWeek > 1) viewModel.updateNotes(notes.copy(trainingDaysPerWeek = notes.trainingDaysPerWeek - 1)) },
+                        onIncrement = { if (notes.trainingDaysPerWeek < 7) viewModel.updateNotes(notes.copy(trainingDaysPerWeek = notes.trainingDaysPerWeek + 1)) },
+                    )
                 }
             }
         }
 
-        Section("Training") {
-            StartDateRow(notes.startDate) { viewModel.updateNotes(notes.copy(startDate = it)) }
-            Divider()
-            FitnessLevelRow(notes.fitnessLevel) { viewModel.updateNotes(notes.copy(fitnessLevel = it)) }
-            Divider()
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Text("Sessions / Week", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
-                Spacer(modifier = Modifier.weight(1f))
-                Stepper(
-                    value = notes.trainingDaysPerWeek,
-                    onDecrement = { if (notes.trainingDaysPerWeek > 1) viewModel.updateNotes(notes.copy(trainingDaysPerWeek = notes.trainingDaysPerWeek - 1)) },
-                    onIncrement = { if (notes.trainingDaysPerWeek < 7) viewModel.updateNotes(notes.copy(trainingDaysPerWeek = notes.trainingDaysPerWeek + 1)) },
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader("Notes")
+            NoteCard(Icons.Filled.TrackChanges, "Goals", notes.goals, "What are they working towards?") { viewModel.updateNotes(notes.copy(goals = it)) }
+            NoteCard(Icons.Filled.Healing, "Injuries & limitations", notes.injuries, "Anything to work around?") { viewModel.updateNotes(notes.copy(injuries = it)) }
+            NoteCard(Icons.AutoMirrored.Filled.Notes, "Coach notes", notes.notes, "Anything else to remember") { viewModel.updateNotes(notes.copy(notes = it)) }
+            Text("Only you see these.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.35f), modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+// Avatar, name, email and coaching-since, then the athlete's own details when they share them.
+@Composable
+private fun AthleteHeader(athlete: com.vasilisneo.trackstar.data.api.ProfileResponse?, notes: com.vasilisneo.trackstar.data.api.AthleteNotesDto) {
+    val name = listOfNotNull(athlete?.firstName?.ifBlank { null }, athlete?.lastName?.ifBlank { null }).joinToString(" ").ifBlank { "Athlete" }
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(56.dp).background(TrackstarAccent.copy(alpha = 0.22f), CircleShape)) {
+                Text(com.vasilisneo.trackstar.ui.components.initialsFrom(name), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TrackstarAccent)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                athlete?.email?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1) }
+                Text(sinceLine(notes), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f), maxLines = 1)
             }
         }
+        Divider()
+        if (athlete?.sharesProfile == true) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 14.dp)) {
+                Stat(athlete.age?.toString(), null, "Age", Modifier.weight(1f))
+                StatDivider()
+                Stat(athlete.height?.toInt()?.toString(), "cm", "Height", Modifier.weight(1f))
+                StatDivider()
+                Stat(athlete.weight?.let(::kg), "kg", "Weight", Modifier.weight(1f), note = athlete.targetWeight?.let { trf("Goal %s kg", kg(it)) })
+                StatDivider()
+                Stat(athlete.gender?.replaceFirstChar { it.uppercase() }, null, "Gender", Modifier.weight(1f))
+            }
+        } else {
+            // Age, gender, height and weight are the athlete's to share (the notes below aren't).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+                Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(13.dp))
+                Text(trf("%s keeps their age, gender, height and weight private", athlete?.firstName?.ifBlank { null } ?: tr("This athlete")),
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f))
+            }
+        }
+    }
+}
 
-        Section("Goals") { NotesField(notes.goals, "Training goals...", minLines = 3, maxLines = 6) { viewModel.updateNotes(notes.copy(goals = it)) } }
-        Section("Injuries & Limitations") { NotesField(notes.injuries, "Any injuries or limitations to consider...", minLines = 2, maxLines = 4) { viewModel.updateNotes(notes.copy(injuries = it)) } }
-        Section("Coach Notes") { NotesField(notes.notes, "General notes about this athlete...", minLines = 3, maxLines = 6) { viewModel.updateNotes(notes.copy(notes = it)) } }
+private fun kg(v: Double): String = if (v % 1.0 == 0.0) "%.0f".format(Locale.ENGLISH, v) else "%.1f".format(Locale.ENGLISH, v)
+
+private fun sinceLine(notes: com.vasilisneo.trackstar.data.api.AthleteNotesDto): String {
+    val started = runCatching { LocalDate.parse(notes.startDate).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)) }.getOrNull()
+    return if (started != null) trf("Coaching since %s", started) + " · " + tr(notes.fitnessLevel) else tr(notes.fitnessLevel)
+}
+
+@Composable
+private fun Stat(value: String?, unit: String?, label: String, modifier: Modifier = Modifier, note: String? = null) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp), modifier = modifier) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(value ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            if (unit != null && value != null) Text(unit, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(bottom = 2.dp))
+        }
+        Text(label, fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
+        if (note != null) Text(note, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = TrackstarAccent, maxLines = 1)
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title.uppercase(Locale.ENGLISH), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(start = 4.dp))
-        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp), content = content)
-    }
+private fun StatDivider() {
+    Box(modifier = Modifier.width(1.dp).height(32.dp).background(Color.White.copy(alpha = 0.08f)))
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(title.uppercase(Locale.ENGLISH), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp,
+        color = Color.White.copy(alpha = 0.4f), modifier = Modifier.padding(start = 4.dp))
+}
+
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f)), content = content)
 }
 
 private typealias ColumnScope = androidx.compose.foundation.layout.ColumnScope
 
 @Composable
-private fun BioCell(title: String, value: String, modifier: Modifier = Modifier) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).padding(vertical = 16.dp)) {
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+private fun ProfileRow(icon: ImageVector, label: String, trailing: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
+    ) {
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+private fun NoteCard(icon: ImageVector, title: String, initial: String, placeholder: String, onCommit: (String) -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = TrackstarAccent, modifier = Modifier.size(15.dp))
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+        NotesField(initial, placeholder, minLines = 1, maxLines = 6, onCommit = onCommit)
     }
 }
 
@@ -140,12 +220,10 @@ private fun BioCell(title: String, value: String, modifier: Modifier = Modifier)
 private fun StartDateRow(dateStr: String, onChange: (String) -> Unit) {
     val date = remember(dateStr) { runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: LocalDate.now() }
     var showPicker by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text("Start Date", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
-        Spacer(modifier = Modifier.weight(1f))
+    ProfileRow(Icons.Filled.CalendarMonth, "Started") {
         Text(
-            date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)).clickable { showPicker = true }.padding(horizontal = 12.dp, vertical = 6.dp),
+            date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White,
+            modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).clickable { showPicker = true }.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
     if (showPicker) {
@@ -166,16 +244,14 @@ private fun StartDateRow(dateStr: String, onChange: (String) -> Unit) {
 @Composable
 private fun FitnessLevelRow(current: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text("Fitness Level", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
-        Spacer(modifier = Modifier.weight(1f))
+    ProfileRow(Icons.Filled.BarChart, "Fitness level") {
         Box {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)).clickable { expanded = true }.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.clip(CircleShape).clickable { expanded = true }.padding(horizontal = 6.dp, vertical = 6.dp),
             ) {
-                Text(current.ifBlank { "Beginner" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(tr(current.ifBlank { "Beginner" }), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f))
                 Icon(Icons.Filled.UnfoldMore, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
             }
             DropdownMenu(
@@ -204,22 +280,19 @@ private fun FitnessLevelRow(current: String, onSelect: (String) -> Unit) {
     }
 }
 
-// iOS-style segmented stepper: the value, then a joined − | + control with a hairline divider.
+// − value + in one capsule, like iOS.
 @Composable
 private fun Stepper(value: Int, onDecrement: () -> Unit, onIncrement: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("$value", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.height(32.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.12f)),
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight().clickable(onClick = onDecrement).padding(horizontal = 14.dp)) {
-                Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = Color.White, modifier = Modifier.size(15.dp))
-            }
-            Box(modifier = Modifier.width(1.dp).height(18.dp).background(Color.White.copy(alpha = 0.18f)))
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight().clickable(onClick = onIncrement).padding(horizontal = 14.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = "Increase", tint = Color.White, modifier = Modifier.size(15.dp))
-            }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight().width(36.dp).clickable(enabled = value > 1, onClick = onDecrement)) {
+            Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = Color.White.copy(alpha = if (value > 1) 1f else 0.3f), modifier = Modifier.size(15.dp))
+        }
+        Text("$value", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.width(22.dp))
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight().width(36.dp).clickable(enabled = value < 7, onClick = onIncrement)) {
+            Icon(Icons.Filled.Add, contentDescription = "Increase", tint = Color.White.copy(alpha = if (value < 7) 1f else 0.3f), modifier = Modifier.size(15.dp))
         }
     }
 }
@@ -237,14 +310,14 @@ private fun NotesField(initial: String, placeholder: String, minLines: Int, maxL
     BasicTextField(
         value = text,
         onValueChange = { text = it },
-        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-        cursorBrush = SolidColor(Color.White),
+        textStyle = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp),
+        cursorBrush = SolidColor(TrackstarAccent),
         minLines = minLines,
         maxLines = maxLines,
         modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != initial) onCommit(text) },
         decorationBox = { inner ->
             Box {
-                if (text.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.35f), fontSize = 14.sp)
+                if (text.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.35f), fontSize = 15.sp)
                 inner()
             }
         },
