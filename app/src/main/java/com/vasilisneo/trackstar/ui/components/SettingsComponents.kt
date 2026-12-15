@@ -5,6 +5,7 @@ package com.vasilisneo.trackstar.ui.components
 // dark background, a glass back button, a 32sp rounded bold title, and rounded cards holding
 // icon+label rows.
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,19 +111,31 @@ fun SettingsRowDivider() {
 }
 
 @Composable
-fun SettingsToggleRow(icon: ImageVector, label: String, checked: Boolean, subtitle: String? = null, onCheckedChange: (Boolean) -> Unit) {
+fun SettingsToggleRow(
+    icon: ImageVector, label: String, checked: Boolean, subtitle: String? = null,
+    /** Icon beside the title (not centred on a two-line row), like iOS's sharing rows. */
+    iconBesideTitle: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (iconBesideTitle) 12.dp else 8.dp)
     ) {
-        Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
-            Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
-        }
-        androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-            Text(label, fontSize = 16.sp, color = Color.White)
-            subtitle?.let {
-                Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(top = 2.dp))
+        Row(
+            verticalAlignment = if (iconBesideTitle) Alignment.Top else Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Box(modifier = Modifier.width(32.dp).then(if (iconBesideTitle) Modifier.padding(top = 1.dp) else Modifier), contentAlignment = Alignment.CenterStart) {
+                Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f),
+                    modifier = if (iconBesideTitle) Modifier.size(20.dp) else Modifier)
+            }
+            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                Text(label, fontSize = 16.sp, color = Color.White)
+                subtitle?.let {
+                    Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
         Switch(

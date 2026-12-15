@@ -126,19 +126,19 @@ private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?)
         )
         SettingsGroup {
             SettingsToggleRow(Icons.Filled.FitnessCenter, "Workout plan", viewModel.sharesPlan,
-                subtitle = "Your weekly plan. Your coach can also add and change sessions.") { viewModel.setSharing(plan = it) }
+                subtitle = "Your weekly plan. Your coach can also add and change sessions.", iconBesideTitle = true) { viewModel.setSharing(plan = it) }
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.History, "Workout history", viewModel.sharesHistory,
-                subtitle = "Sessions you've logged and your progress.") { viewModel.setSharing(history = it) }
+                subtitle = "Sessions you've logged and your progress.", iconBesideTitle = true) { viewModel.setSharing(history = it) }
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.Restaurant, "Diet", viewModel.sharesDiet,
-                subtitle = "Your diet plan and meals.") { viewModel.setSharing(diet = it) }
+                subtitle = "Your diet plan and meals.", iconBesideTitle = true) { viewModel.setSharing(diet = it) }
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.Route, "Activities", viewModel.sharesActivities,
-                subtitle = "Runs, walks, rides and other recorded activities.") { viewModel.setSharing(activities = it) }
+                subtitle = "Runs, walks, rides and other recorded activities.", iconBesideTitle = true) { viewModel.setSharing(activities = it) }
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.Person, "Profile details", viewModel.sharesProfile,
-                subtitle = "Your age, gender, height and weight.") { viewModel.setSharing(profile = it) }
+                subtitle = "Your age, gender, height and weight.", iconBesideTitle = true) { viewModel.setSharing(profile = it) }
         }
         Text(
             "Bookings, tests and check-ins are always shared with your coach.",
