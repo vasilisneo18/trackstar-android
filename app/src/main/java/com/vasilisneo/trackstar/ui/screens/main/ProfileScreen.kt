@@ -8,6 +8,7 @@ package com.vasilisneo.trackstar.ui.screens.main
 // detail screens (the rows are present but currently inert). The tap-to-flip weight→goal
 // stat card is reproduced.
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -149,7 +150,7 @@ fun ProfileScreen(
                 // A linked coach shows an inline coach card (no separate screen). Gated on coachName
                 // being present — matches iOS; coaches have no coachName so it never shows for them.
                 remote?.coachName?.takeIf { it.isNotBlank() }?.let { coachName ->
-                    CoachCard(name = coachName, coachingSince = remote.coachingSince)
+                    CoachCard(name = coachName, coachingSince = remote.coachingSince, onClick = onMyCoach)
                 }
 
                 AppSection(
@@ -405,14 +406,14 @@ private fun AppSection(
     }
 }
 
-// Inline "My Coach" card for athletes (replaces the old full-screen My Coach). Uses the coach name +
-// "coaching since" from the athlete's own profile.
+// Inline "My Coach" card for athletes. Uses the coach name + "coaching since" from the athlete's
+// own profile; tap it to choose what the coach sees (My Coach → Sharing with your coach), like iOS.
 @Composable
-private fun CoachCard(name: String, coachingSince: String?) {
+private fun CoachCard(name: String, coachingSince: String?, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(20.dp)).background(CardSurface).padding(16.dp),
+            .clip(RoundedCornerShape(20.dp)).background(CardSurface).clickable(onClick = onClick).padding(16.dp),
     ) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
             Text(initialsFrom(name), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TrackstarAccent)
@@ -424,7 +425,10 @@ private fun CoachCard(name: String, coachingSince: String?) {
             coachSinceLabel(coachingSince)?.let {
                 Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
+            Text("Choose what they see", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TrackstarAccent,
+                modifier = Modifier.padding(top = 2.dp))
         }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
     }
 }
 
