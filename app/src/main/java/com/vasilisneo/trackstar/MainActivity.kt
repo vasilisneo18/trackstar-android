@@ -395,7 +395,7 @@ class MainActivity : ComponentActivity() {
                                 onPersonalInfo = { navController.navigate("personal_info") },
                                 onSettings = { navController.navigate("settings") },
                                 onUpgrade = { navController.navigate("subscription") },
-                                onQrCode = { navController.navigate("qr") },
+                                onQrCode = { navController.navigate("qr") { launchSingleTop = true } },
                                 onMyCoach = { navController.navigate("my_coach") },
                                 onCheckIn = { navController.navigate("checkin") },
                             )
@@ -449,7 +449,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             com.vasilisneo.trackstar.ui.screens.main.coach.MyCoachScreen(
                                 onBack = { navController.popBackStack() },
-                                onShowQr = { navController.navigate("qr") },
+                                onShowQr = { navController.navigate("qr") { launchSingleTop = true } },
                             )
                         }
                         composable(
@@ -500,7 +500,8 @@ class MainActivity : ComponentActivity() {
                                 // stage it and pop back so AcceptInviteSheet shows over the tabs.
                                 onScan = { code ->
                                     val invite = runCatching { parseInviteUri(Uri.parse(code)) }.getOrNull()
-                                    if (invite != null) {
+                                    // The camera reports the code on every frame — close only once.
+                                    if (invite != null && pendingInvite.value == null) {
                                         pendingInvite.value = invite
                                         navController.popBackStack()
                                     }
