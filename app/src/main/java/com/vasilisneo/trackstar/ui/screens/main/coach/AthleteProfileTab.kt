@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -73,14 +74,23 @@ fun AthleteProfileTab(viewModel: AthleteDetailViewModel, modifier: Modifier = Mo
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 40.dp),
     ) {
         Section("Athlete") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BioCell("Age", athlete?.age?.toString() ?: "—", Modifier.weight(1f))
-                BioCell("Gender", athlete?.gender?.replaceFirstChar { it.uppercase() } ?: "—", Modifier.weight(1f))
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BioCell("Height", athlete?.height?.let { "${it.toInt()} cm" } ?: "—", Modifier.weight(1f))
-                BioCell("Weight", athlete?.weight?.let { "${it.toInt()} kg" } ?: "—", Modifier.weight(1f))
+            if (athlete?.sharesProfile != true) {
+                // Age, gender, height and weight are the athlete's to share (coach notes below aren't).
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                    Text(com.vasilisneo.trackstar.ui.i18n.trf("Not shared by %s", athlete?.firstName?.ifBlank { null } ?: com.vasilisneo.trackstar.ui.i18n.tr("This athlete")),
+                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BioCell("Age", athlete?.age?.toString() ?: "—", Modifier.weight(1f))
+                    BioCell("Gender", athlete?.gender?.replaceFirstChar { it.uppercase() } ?: "—", Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BioCell("Height", athlete?.height?.let { "${it.toInt()} cm" } ?: "—", Modifier.weight(1f))
+                    BioCell("Weight", athlete?.weight?.let { "${it.toInt()} kg" } ?: "—", Modifier.weight(1f))
+                }
             }
         }
 

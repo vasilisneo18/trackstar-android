@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.vasilisneo.trackstar.ui.components.SettingsGroup
@@ -171,6 +172,9 @@ private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?)
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.Route, "Activities", viewModel.sharesActivities,
                 subtitle = "Runs, walks, rides and other recorded activities.") { viewModel.setSharing(activities = it) }
+            SettingsRowDivider()
+            SettingsToggleRow(Icons.Filled.Person, "Profile details", viewModel.sharesProfile,
+                subtitle = "Your age, gender, height and weight.") { viewModel.setSharing(profile = it) }
         }
         Text(
             "Bookings, tests and check-ins are always shared with your coach.",

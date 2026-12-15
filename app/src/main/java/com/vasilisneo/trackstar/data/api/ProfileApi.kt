@@ -56,7 +56,9 @@ data class ProfileResponse(
     val shareHistoryWithCoach: Boolean? = null,
     val shareDietWithCoach: Boolean? = null,
     val shareActivitiesWithCoach: Boolean? = null,
+    val shareProfileWithCoach: Boolean? = null,   // age, gender, height, weight
 ) {
+    val sharesProfile: Boolean get() = shareProfileWithCoach == true
     val sharesPlan: Boolean get() = sharePlanWithCoach != false
     val sharesHistory: Boolean get() = shareHistoryWithCoach == true
     val sharesDiet: Boolean get() = shareDietWithCoach == true
@@ -86,4 +88,5 @@ data class UpdateProfileRequest(
     val shareHistoryWithCoach: Boolean? = null,
     val shareDietWithCoach: Boolean? = null,
     val shareActivitiesWithCoach: Boolean? = null,
+    val shareProfileWithCoach: Boolean? = null,
 )
