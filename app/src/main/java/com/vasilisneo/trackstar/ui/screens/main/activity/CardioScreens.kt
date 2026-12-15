@@ -6,6 +6,10 @@ package com.vasilisneo.trackstar.ui.screens.main.activity
 // bike, rower, elliptical and stair climber — recorded without GPS. The card opens a list of the
 // machines; the recorder then opens for the one picked. Ports iOS CardioViews.swift.
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -152,46 +156,71 @@ fun CardioHomeCard(date: LocalDate, onRecord: () -> Unit, modifier: Modifier = M
 
 // MARK: - Machine list
 
-/** Tap the Cardio card → pick the machine → the recorder opens for it. Each row says what's recorded. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Tap the Indoor card → pick the machine → the recorder opens for it. Same layout as iOS: an X, a
+ *  title that collapses into the bar, and a grid of tiles in each machine's colour. */
 @Composable
 fun CardioPickerSheet(last: ActivityType?, onPick: (ActivityType) -> Unit, onDismiss: () -> Unit) {
-    TrackstarBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF12121C)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Choose a machine", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.padding(bottom = 6.dp))
-            ActivityType.cardio.forEach { type ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill)
-                        .clickable { onPick(type) }.padding(12.dp),
-                ) {
-                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        CardioBackdrop(Modifier.fillMaxSize(), type = type, icon = null, beltHeight = 10.dp)
-                        Icon(type.cardioIcon(), null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(type.cardioTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            if (type == last) {
-                                Spacer(Modifier.width(6.dp))
-                                Text("Last used", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TrackstarAccent,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(TrackstarAccent.copy(alpha = 0.15f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp))
-                            }
-                        }
-                        Text(when {
-                            type.indoorDistanceFromSteps -> "Distance, pace and steps from your step counter"
-                            type.indoorCountsSteps -> "Time and steps — add the machine's distance after"
-                            else -> "Time — add the machine's distance after"
-                        }, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
+    val scroll = rememberScrollState()
+    val thresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+    val collapse = (scroll.value / thresholdPx).coerceIn(0f, 1f)
+    AppSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                Text("Choose a machine", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    modifier = Modifier.alpha((collapse * 2.5f - 1.5f).coerceIn(0f, 1f)))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    com.vasilisneo.trackstar.ui.components.GlassCircleIconButton(onClick = onDismiss, contentDescription = tr("Close"), icon = Icons.Filled.Close)
                 }
             }
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
+                Text("Choose a machine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.alpha(1f - collapse))
+                Text("Record a session without GPS.", fontSize = 14.sp, color = Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                ActivityType.cardio.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                        pair.forEach { type -> MachineTile(type, type == last, Modifier.weight(1f)) { onPick(type) } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Icon(Icons.Outlined.Info, null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(14.dp).padding(top = 1.dp))
+                    Text("On a treadmill your steps give the distance. On the other machines, add the distance from the machine's screen when you finish.",
+                        fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
+                }
+            }
+        }
+    }
+}
+
+/** The machine's colour with its belt, like the Indoor card on Home. */
+@Composable
+private fun MachineTile(type: ActivityType, lastUsed: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier.height(132.dp).clip(shape)
+            .then(if (lastUsed) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.35f), shape) else Modifier)
+            .clickable(onClick = onClick)
+    ) {
+        CardioBackdrop(Modifier.matchParentSize(), type = type, icon = null, beltHeight = 16.dp)
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.3f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(type.cardioIcon(), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                if (lastUsed) {
+                    Text("Last used", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f)).padding(horizontal = 7.dp, vertical = 3.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(type.cardioTitle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            Text(when {
+                type.indoorDistanceFromSteps -> "Distance from your steps"
+                type.indoorCountsSteps -> "Time and steps"
+                else -> "Time"
+            }, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
         }
     }
 }
