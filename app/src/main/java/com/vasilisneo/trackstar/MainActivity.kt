@@ -145,6 +145,16 @@ class MainActivity : ComponentActivity() {
                         com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
                             last = com.vasilisneo.trackstar.data.activity.ActivityType.Run, onPick = {}, onDismiss = {})
                     }
+                    else if (activityDemo == "coachSharing") {
+                        val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.vasilisneo.trackstar.ui.screens.main.coach.MyCoachViewModel>()
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            kotlinx.coroutines.delay(1500)   // after the (failing) first fetch
+                            vm.showDemo(com.vasilisneo.trackstar.data.api.ProfileResponse(id = "c", email = null, firstName = "Maria",
+                                lastName = "Ioannou", age = null, role = "coach", gender = null, height = null, weight = null,
+                                targetWeight = null, country = null, coachName = null, coachingSince = null))
+                        }
+                        com.vasilisneo.trackstar.ui.screens.main.coach.MyCoachScreen(viewModel = vm)
+                    }
                     else if (activityDemo == "athleteProfile") com.vasilisneo.trackstar.ui.screens.main.coach.AthleteProfileDemo(
                         shared = !intent.getBooleanExtra("notShared", false))
                     else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDemo(activityDemo, intent.getIntExtra("demoSteps", 0).takeIf { it > 0 })

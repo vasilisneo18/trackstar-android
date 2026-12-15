@@ -41,6 +41,9 @@ class MyCoachViewModel : ViewModel() {
 
     init { fetch() }
 
+    /** Debug screenshots only (activityDemo=coachSharing): a coach without a server. */
+    fun showDemo(c: ProfileResponse) { coach = c; loaded = true; sharesHistory = true }
+
     private fun applySharing(p: ProfileResponse) {
         sharesPlan = p.sharesPlan; sharesHistory = p.sharesHistory
         sharesDiet = p.sharesDiet; sharesActivities = p.sharesActivities; sharesProfile = p.sharesProfile

@@ -6,6 +6,8 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // pointing the athlete at their QR code (a coach scans it) — accepting an invite link is the other
 // path, handled by AcceptInviteSheet via the trackstar://invite/{token} deep link.
 
+import com.vasilisneo.trackstar.ui.i18n.tr
+import com.vasilisneo.trackstar.ui.screens.main.attendance.CollapsingTitleScaffold
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +77,15 @@ fun MyCoachScreen(
         onPauseOrDispose { }
     }
 
+    val coach = viewModel.coach
+    if (viewModel.loaded && coach != null) {
+        // Linked: what the coach can see, same as iOS's Sharing with your coach (Profile → coach card).
+        CollapsingTitleScaffold(title = "Sharing with your coach", onBack = onBack) {
+            item { SharingSection(viewModel, coachFirstName = coach.firstName?.ifBlank { null }) }
+        }
+        return
+    }
+
     Box(modifier = Modifier.fillMaxSize().trackstarBackground()) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Nav bar with a back button — this is a pushed detail from Profile, not a tab.
@@ -94,58 +105,11 @@ fun MyCoachScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
 
-            val coach = viewModel.coach
-            if (viewModel.loaded && coach != null) {
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(top = 12.dp, bottom = 40.dp)
-                ) {
-                    CoachCard(coach)
-                    Spacer(Modifier.height(24.dp))
-                    SharingSection(viewModel, coachFirstName = coach.firstName?.ifBlank { null })
-                }
-            } else {
-                Box(modifier = Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
-                    if (!viewModel.loaded) CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f))
-                    else EmptyState(onShowQr)
-                }
+            Box(modifier = Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
+                if (!viewModel.loaded) CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f))
+                else EmptyState(onShowQr)
             }
         }
-    }
-}
-
-@Composable
-private fun CoachCard(coach: ProfileResponse) {
-    val name = listOfNotNull(coach.firstName?.ifBlank { null }, coach.lastName?.ifBlank { null })
-        .joinToString(" ").ifBlank { "Your Coach" }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardFill)
-            .padding(vertical = 32.dp, horizontal = 20.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(88.dp).clip(CircleShape).background(CoachAvatar),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(initialsFrom(name), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
-        coachingSinceLabel(coach.coachingSince)?.let { since ->
-            Spacer(Modifier.height(4.dp))
-            Text(since, fontSize = 14.sp, color = Color.White.copy(alpha = 0.55f))
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Your coach manages your workout plan.",
-            fontSize = 13.sp,
-            color = Color.White.copy(alpha = 0.45f),
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
@@ -153,12 +117,12 @@ private fun CoachCard(coach: ProfileResponse) {
 // Sharing with your coach screen.
 @Composable
 private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SettingsSectionHeader("Sharing with your coach")
+    // SettingsGroup brings its own 16dp side margins; the texts get theirs.
+    Column(modifier = Modifier.padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            trf("Choose what %s can see. You can change this at any time.", coachFirstName ?: "your coach"),
+            trf("Choose what %s can see. You can change this at any time.", coachFirstName ?: tr("your coach")),
             fontSize = 14.sp, color = Color.White.copy(alpha = 0.45f),
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp),
         )
         SettingsGroup {
             SettingsToggleRow(Icons.Filled.FitnessCenter, "Workout plan", viewModel.sharesPlan,
@@ -179,7 +143,7 @@ private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?)
         Text(
             "Bookings, tests and check-ins are always shared with your coach.",
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f),
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp),
         )
     }
 }
@@ -221,11 +185,3 @@ private fun EmptyState(onShowQr: () -> Unit) {
     }
 }
 
-// Formats the coach's "coachingSince" (a "yyyy-MM-dd" ISO date) as "Coaching since June 2025",
-// mirroring iOS's formattedCoachingSince. Returns null if the date is missing/unparseable.
-private fun coachingSinceLabel(iso: String?): String? {
-    if (iso.isNullOrBlank()) return null
-    val date = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return null
-    val month = date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-    return trf("Coaching since %s", month)
-}
