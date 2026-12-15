@@ -7,6 +7,9 @@ Entries are keyed by Play **versionCode** (with the user-facing versionName in
 parentheses). Newest first.
 
 ## [Unreleased]
+### Fixed
+- Devices: reinstalling the app no longer lists the phone twice (the device id now survives
+  reinstalls).
 ### Added
 - Sharing with your coach (My Coach): workout plan on by default; workout history, diet and
   activities off until switched on. Coach dashboard shows "Not shared by …".
