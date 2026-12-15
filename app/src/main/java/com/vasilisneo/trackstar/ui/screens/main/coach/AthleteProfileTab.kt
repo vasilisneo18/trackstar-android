@@ -4,6 +4,7 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // their profile), an editable training profile + goals / injuries / coach notes (persisted to
 // /coach/athletes/{id}/notes), and a Remove Athlete action.
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Healing
@@ -154,8 +155,9 @@ private fun AthleteHeader(athlete: com.vasilisneo.trackstar.data.api.ProfileResp
 private fun kg(v: Double): String = if (v % 1.0 == 0.0) "%.0f".format(Locale.ENGLISH, v) else "%.1f".format(Locale.ENGLISH, v)
 
 private fun sinceLine(notes: com.vasilisneo.trackstar.data.api.AthleteNotesDto): String {
-    val started = runCatching { LocalDate.parse(notes.startDate).format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)) }.getOrNull()
-    return if (started != null) trf("Coaching since %s", started) + " · " + tr(notes.fitnessLevel) else tr(notes.fitnessLevel)
+    // No start date yet = today, like the Started row below.
+    val date = runCatching { LocalDate.parse(notes.startDate) }.getOrNull() ?: LocalDate.now()
+    return trf("Coaching since %s", date.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))) + " · " + tr(notes.fitnessLevel)
 }
 
 @Composable
@@ -323,3 +325,20 @@ private fun NotesField(initial: String, placeholder: String, minLines: Int, maxL
         },
     )
 }
+
+/** Debug only: the coach's view of a sample athlete, for screenshots (MainActivity activityDemo=athleteProfile). */
+@Composable
+fun AthleteProfileDemo(shared: Boolean) {
+    val vm = androidx.lifecycle.viewmodel.compose.viewModel { AthleteDetailViewModel("demo-athlete") }
+    androidx.compose.runtime.LaunchedEffect(shared) {
+        vm.showDemo(com.vasilisneo.trackstar.data.api.ProfileResponse(
+            id = "demo-athlete", email = "anna.k@example.com", firstName = "Anna", lastName = "Kyriakou", age = 29,
+            role = "athlete", gender = "female", height = 168.0, weight = 61.5, targetWeight = 58.0, country = "Cyprus",
+            coachName = null, coachingSince = "2026-03-02", shareProfileWithCoach = shared,
+        ))
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0D0D17)).statusBarsPadding()) {
+        AthleteProfileTab(viewModel = vm)
+    }
+}
+

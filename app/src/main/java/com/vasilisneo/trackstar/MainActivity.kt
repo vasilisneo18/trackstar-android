@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
@@ -140,6 +141,12 @@ class MainActivity : ComponentActivity() {
             if (activityDemo != null && activityDemo != "sessionInApp") {
                 TrackstarTheme {
                     if (activityDemo == "session") com.vasilisneo.trackstar.ui.screens.main.activity.SessionDemo(intent.getIntExtra("logSets", 0))
+                    else if (activityDemo == "cardioPicker") androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(Modifier.background(androidx.compose.ui.graphics.Color(0xFF0D0D17)))) {
+                        com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
+                            last = com.vasilisneo.trackstar.data.activity.ActivityType.Run, onPick = {}, onDismiss = {})
+                    }
+                    else if (activityDemo == "athleteProfile") com.vasilisneo.trackstar.ui.screens.main.coach.AthleteProfileDemo(
+                        shared = !intent.getBooleanExtra("notShared", false))
                     else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDemo(activityDemo, intent.getIntExtra("demoSteps", 0).takeIf { it > 0 })
                 }
                 return@setContent

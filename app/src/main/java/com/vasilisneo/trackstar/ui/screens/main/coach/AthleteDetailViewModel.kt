@@ -21,6 +21,9 @@ class AthleteDetailViewModel(private val athleteId: String) : ViewModel() {
 
     var athlete by mutableStateOf<ProfileResponse?>(null)
         private set
+
+    /** Debug screenshots only (AthleteProfileDemo): an athlete without a server. */
+    fun showDemo(a: ProfileResponse) { athlete = a }
     var sessions by mutableStateOf<List<WorkoutSessionResponse>>(emptyList())
         private set
     var isLoadingSessions by mutableStateOf(false)
