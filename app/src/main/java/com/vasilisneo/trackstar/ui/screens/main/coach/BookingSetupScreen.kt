@@ -264,7 +264,8 @@ fun SessionBookingWidget(
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             com.vasilisneo.trackstar.ui.screens.main.workout.BookedTodayStrip(todayShown, isToday = true, dayLabel = "") { slot ->
                 val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
-                (if (booked == 0) tr("No bookings yet") else com.vasilisneo.trackstar.ui.i18n.trf("%s booked", "$booked/${slot.capacity}"))
+                "${slot.startTime}–${slot.endTime} · " +
+                    (if (booked == 0) tr("No bookings yet") else com.vasilisneo.trackstar.ui.i18n.trf("%s booked", "$booked/${slot.capacity}"))
             }
         }
         }

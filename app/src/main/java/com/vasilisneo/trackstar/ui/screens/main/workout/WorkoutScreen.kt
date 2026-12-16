@@ -596,7 +596,8 @@ fun WorkoutScreen(
                             dayLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())),
                             badge = "Coaching" to Icons.Filled.FitnessCenter) { slot ->
                             val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
-                            (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
+                            "${slot.startTime}–${slot.endTime} · " +
+                                (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
                         }
                     }
                 }
@@ -1341,9 +1342,8 @@ internal fun BookedTodayStrip(
     dayLabel: String,
     // What the card is, top right (e.g. "Coaching" on the coach's Home), when nothing around says it.
     badge: Pair<String, androidx.compose.ui.graphics.vector.ImageVector>? = null,
-    // The line under the name (the time is in the tile beside it).
     detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String =
-        { it.coachName ?: "${it.startTime}–${it.endTime}" },
+        { "${it.startTime}–${it.endTime}${it.coachName?.let { n -> " · $n" } ?: ""}" },
 ) {
     // Ticks each minute so "In 25 min" / "Now" / "Done" stay current.
     var nowMinutes by remember { androidx.compose.runtime.mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
@@ -1431,17 +1431,9 @@ private fun BookedRow(
     val done = isToday && nowMinutes >= end
     val live = isToday && !done && nowMinutes >= start
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-        // The start time and length, where a generic icon used to be: accent while it's on, dim once done.
-        val tileText = when { live -> Color.White; done -> Color.White.copy(alpha = 0.4f); else -> TrackstarAccent }
-        Column(Modifier.size(width = 48.dp, height = 42.dp).clip(RoundedCornerShape(12.dp))
-            .background(when { live -> TrackstarAccent; done -> Color.White.copy(alpha = 0.06f); else -> TrackstarAccent.copy(alpha = 0.15f) }),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            androidx.compose.material3.Text(slot.startTime, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tileText)
-            val length = end - start
-            if (length > 0) {
-                androidx.compose.material3.Text(if (length >= 60 && length % 60 == 0) "${length / 60}h" else "${length}m",
-                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = tileText.copy(alpha = tileText.alpha * 0.7f))
-            }
+        Box(Modifier.size(40.dp).background(if (done) Color.White.copy(alpha = 0.06f) else TrackstarAccent.copy(alpha = 0.15f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.EventAvailable, null, tint = if (done) Color.White.copy(alpha = 0.4f) else TrackstarAccent, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1953,7 +1945,7 @@ internal fun TodayStripDemo() {
     val done = listOf(slot("e", -300, -240, "Mobility", 6), slot("f", -200, -140, "Strength", 5))
     val coach: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String = { s ->
         val booked = s.capacity - s.remaining
-        if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${s.capacity}")
+        "${s.startTime}–${s.endTime} · " + (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${s.capacity}"))
     }
     val badge = "Coaching" to Icons.Filled.FitnessCenter
     Column(Modifier.fillMaxSize().background(Color(0xFF0D0D17)).statusBarsPadding().padding(16.dp).padding(top = 40.dp),
