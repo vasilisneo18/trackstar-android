@@ -42,8 +42,7 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
   once every session is done; the back button is an icon only.
 ### Changed
 - Today's sessions strip redesigned: a start-time tile (accent while on, dim when done), the
-  session on now shown first with "40 min left", ✓ Done, and a day timeline instead of dots
-  (tap a segment to jump to it). Debug demo: activityDemo=todayStrip.
+  session on now shown first with "40 min left", and ✓ Done. Debug demo: activityDemo=todayStrip.
 
 ## [35] (1.3.1) — 2026-12-13 — not released (draft; replaced by 36)
 _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes for the store: below._

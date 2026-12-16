@@ -1409,29 +1409,9 @@ internal fun BookedTodayStrip(
             androidx.compose.foundation.pager.HorizontalPager(state = pager, pageSpacing = 14.dp, modifier = Modifier.fillMaxWidth()) { page ->
                 BookedRow(slots[page], isToday, nowMinutes, detail)
             }
-            // The day at a glance, one segment per session: filled once done, filling in the accent
-            // while it's on, empty to come. The one shown is taller; tap a segment to show it. iOS: timeline.
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                slots.forEachIndexed { i, slot ->
-                    val picked = i == pager.currentPage
-                    val st = hhmm(slot.startTime)
-                    val en = hhmm(slot.endTime)
-                    val fill = when {
-                        !isToday || nowMinutes < st -> 0f
-                        nowMinutes >= en -> 1f
-                        else -> ((nowMinutes - st).toFloat() / (en - st).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    }
-                    val live = isToday && nowMinutes in st until en
-                    Box(Modifier.weight(1f).height(14.dp).clickable(interactionSource = null, indication = null) {
-                        scope.launch { pager.animateScrollToPage(i) }
-                    }, contentAlignment = Alignment.CenterStart) {
-                        Box(Modifier.fillMaxWidth().height(if (picked) 6.dp else 3.dp)
-                            .graphicsLayer { alpha = if (picked) 1f else 0.7f }
-                            .clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                            Box(Modifier.fillMaxWidth(fill).fillMaxHeight()
-                                .background(if (live) TrackstarAccent else Color.White.copy(alpha = 0.45f), CircleShape))
-                        }
-                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                slots.indices.forEach { i ->
+                    Box(Modifier.size(6.dp).background(Color.White.copy(alpha = if (i == pager.currentPage) 0.8f else 0.25f), CircleShape))
                 }
             }
         }
