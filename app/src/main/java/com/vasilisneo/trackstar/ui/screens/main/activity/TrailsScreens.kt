@@ -108,7 +108,7 @@ private val CardFill = Color.White.copy(alpha = 0.06f)
 /** Full-width card: tap to record a hike; the map button opens the trail browser, the groups button
  *  your activity groups (like Slopes). */
 @Composable
-fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: () -> Unit, modifier: Modifier = Modifier,
+fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: (() -> Unit)?, modifier: Modifier = Modifier,
                    onGroups: (() -> Unit)? = null, onLongPress: (() -> Unit)? = null, preview: Boolean = false) {
     val all by ActivityStore.activities.collectAsState()
     val loaded by ActivityStore.hasLoaded.collectAsState()
@@ -138,7 +138,7 @@ fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: () -> Unit, 
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Hiking", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                if (!intro) Text(if (hikes.isNotEmpty()) trf("%s hikes this year", "${hikes.size}") else tr("Trails & hikes"),
+                if (!intro) Text(if (hikes.isNotEmpty()) trf("%s hikes this year", "${hikes.size}") else tr(if (onTrails == null) "Record a hike" else "Trails & hikes"),
                     fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
                 if (!intro && km > 0) androidx.compose.material3.Text(String.format("%.1f km", km), fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             }
@@ -148,7 +148,7 @@ fun HikingHomeCard(date: LocalDate, onRecord: () -> Unit, onTrails: () -> Unit, 
             com.vasilisneo.trackstar.ui.components.SampleSession.hiking)
         else Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
             if (onGroups != null) CornerButton(Icons.Filled.Groups, tr("Groups"), size = 44.dp, onClick = onGroups)
-            CornerButton(Icons.Filled.Map, tr("Trails"), size = 44.dp, onClick = onTrails)
+            if (onTrails != null) CornerButton(Icons.Filled.Map, tr("Trails"), size = 44.dp, onClick = onTrails)
         }
     }
 }

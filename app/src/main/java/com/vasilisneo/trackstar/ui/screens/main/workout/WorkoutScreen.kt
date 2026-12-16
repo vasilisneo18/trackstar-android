@@ -258,10 +258,10 @@ fun WorkoutScreen(
     val showHikingWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowHiking", true)
     var showTrails by remember { mutableStateOf(false) }
     var hikeGuide by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.Trail?>(null) }
-    // Remote switch for trails (trackstar.fitness/trails/config.json) — hides the Hiking card while off.
+    // Remote switch for trails (trackstar.fitness/trails/config.json) — hides the card's trail browser while off.
     val trailsEnabled by com.vasilisneo.trackstar.data.activity.TrailCatalog.enabled.collectAsState()
     LaunchedEffect(Unit) { com.vasilisneo.trackstar.data.activity.TrailCatalog.refreshEnabled() }
-    val hikingVisible = showHikingWidget.value && trailsEnabled
+    val hikingVisible = showHikingWidget.value
     val lastSlopeType = { com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("slopesLastType", "ski")) }
     // Opens the recorder — or brings back the recording already going, whichever card it's from.
     val record: (com.vasilisneo.trackstar.data.activity.ActivityType, Boolean) -> Unit = { type, indoor ->
@@ -275,9 +275,9 @@ fun WorkoutScreen(
     }
     val recordActivity = {
         hikeGuide = null
-        // Hikes start from the Hiking card when it's on; the Activity card falls back to Run.
+        // Hikes start from the Hiking card; the Activity card falls back to Run.
         val last = com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run"))
-        record(if (last == com.vasilisneo.trackstar.data.activity.ActivityType.Hike && trailsEnabled)
+        record(if (last == com.vasilisneo.trackstar.data.activity.ActivityType.Hike)
             com.vasilisneo.trackstar.data.activity.ActivityType.Run else last, false)
     }
     val openCardio = {
@@ -302,7 +302,7 @@ fun WorkoutScreen(
     // Month shown in the Today pill while the week wheel moves (null = show "Today").
     var monthPill by remember { mutableStateOf<String?>(null) }
     var showWidgetGallery by remember { mutableStateOf(false) }
-    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || (trailsEnabled && !showHikingWidget.value) || !showDietWidget.value || !showWeightWidget.value || !showCardioWidget.value || (showBookSession && !showBookWidget.value)
+    val hasHiddenWidgets = !showWorkoutWidget.value || !showStepsWidget.value || !showActivityWidget.value || !showSlopesWidget.value || !showHikingWidget.value || !showDietWidget.value || !showWeightWidget.value || !showCardioWidget.value || (showBookSession && !showBookWidget.value)
 
     val displaySessions = viewModel.displaySessions
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -474,7 +474,8 @@ fun WorkoutScreen(
             HomeWidget.Hiking -> com.vasilisneo.trackstar.ui.screens.main.activity.HikingHomeCard(
                 date = selectedDate,
                 onRecord = { hikeGuide = null; record(com.vasilisneo.trackstar.data.activity.ActivityType.Hike, false) },
-                onTrails = { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showTrails = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps },
+                // The trail browser only while trails are switched on; otherwise the card just records hikes.
+                onTrails = if (!trailsEnabled) null else { { if (com.vasilisneo.trackstar.data.billing.FeatureGate.hasOutdoorMaps(com.vasilisneo.trackstar.data.billing.FeatureGate.currentPlan)) showTrails = true else paidFeature = com.vasilisneo.trackstar.ui.screens.subscription.PaidFeature.OutdoorMaps } },
                 onGroups = { showGroups = true },
                 onLongPress = openMenu,
             )
@@ -892,7 +893,7 @@ fun WorkoutScreen(
             if (!showStepsWidget.value) add(AddableWidget("steps") { showStepsWidget.value = true })
             if (!showActivityWidget.value) add(AddableWidget("activity") { showActivityWidget.value = true })
             if (!showSlopesWidget.value) add(AddableWidget("slopes") { showSlopesWidget.value = true })
-            if (trailsEnabled && !showHikingWidget.value) add(AddableWidget("hiking") { showHikingWidget.value = true })
+            if (!showHikingWidget.value) add(AddableWidget("hiking") { showHikingWidget.value = true })
             if (!showDietWidget.value) add(AddableWidget("diet") { showDietWidget.value = true })
             if (!showWeightWidget.value) add(AddableWidget("weight") { showWeightWidget.value = true })
             if (!showCardioWidget.value) add(AddableWidget("cardio") { showCardioWidget.value = true })
