@@ -275,7 +275,10 @@ fun WorkoutScreen(
     }
     val recordActivity = {
         hikeGuide = null
-        record(com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run")), false)
+        // Hikes start from the Hiking card when it's on; the Activity card falls back to Run.
+        val last = com.vasilisneo.trackstar.data.activity.ActivityType.of(activityPrefs.getString("activityLastType", "run"))
+        record(if (last == com.vasilisneo.trackstar.data.activity.ActivityType.Hike && trailsEnabled)
+            com.vasilisneo.trackstar.data.activity.ActivityType.Run else last, false)
     }
     val openCardio = {
         val live = com.vasilisneo.trackstar.data.activity.ActivityRecorder.snapshot.value.state
