@@ -193,19 +193,29 @@ fun SubscriptionScreen(
     val isApplePlan = managementUrl?.contains("apple", ignoreCase = true) == true
     val isGrantPlan = currentPlan != AppPlan.FREE && managementUrl == null
 
-    // Who granted the plan (a coach who got it for their athletes); null = Trackstar.
-    var grantedBy by remember { mutableStateOf<String?>(null) }
+    // Who granted the plan (a coach who got it for their athletes); null = Trackstar. Starts from the last
+    // value seen ("" = Trackstar) so the caption doesn't show "Trackstar" and then switch to the coach's name;
+    // with nothing cached the grant caption stays hidden until the profile answers.
+    val prefs = remember { context.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE) }
+    var grantedByRaw by remember { mutableStateOf(prefs.getString("subscription.grantedBy", null)) }
+    var grantedByKnown by remember { mutableStateOf(grantedByRaw != null) }
+    val grantedBy = grantedByRaw?.takeIf { it.isNotEmpty() }
     LaunchedEffect(currentPlan) {
         if (currentPlan != AppPlan.FREE) {
-            grantedBy = (com.vasilisneo.trackstar.data.auth.ProfileRepository().getProfile()
-                as? com.vasilisneo.trackstar.data.auth.ApiResult.Success)?.data?.grantedBy
+            val profile = (com.vasilisneo.trackstar.data.auth.ProfileRepository().getProfile()
+                as? com.vasilisneo.trackstar.data.auth.ApiResult.Success)?.data
+            if (profile != null) {
+                grantedByRaw = profile.grantedBy ?: ""
+                prefs.edit().putString("subscription.grantedBy", grantedByRaw).apply()
+            }
+            grantedByKnown = true
         }
     }
 
     // Caption above the CTA — only when it adds information (cross-platform Apple, or a grant).
     val subscribedCaption = when {
         isApplePlan -> "Subscribed on Apple"
-        isGrantPlan -> trf("Plan granted by %s", grantedBy ?: "Trackstar")
+        isGrantPlan -> if (grantedByKnown) trf("Plan granted by %s", grantedBy ?: "Trackstar") else null
         else -> null
     }
     // Human name of the plan you currently hold (for the grant/downgrade dialogs).
