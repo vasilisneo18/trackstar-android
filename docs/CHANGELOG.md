@@ -9,7 +9,8 @@ parentheses). Newest first.
 ## [Unreleased]
 
 ## [36] (1.4.0) — 2026-12-16
-_Aligned with iOS 1.4.0: sharing with your coach. Release notes for the store: below._
+_Aligned with iOS 1.4.0: sharing with your coach. Also brings the update prompt and the
+cancelled-session fix from 35, which was never sent for review (34 stayed live). Release notes for the store: below._
 
 **Play release notes (en-US):**
 ```
@@ -17,8 +18,9 @@ _Aligned with iOS 1.4.0: sharing with your coach. Release notes for the store: b
 • Coaches: a redesigned athlete profile, and a clear card for anything kept private
 • The Cardio card is now called Indoor, with a new machine picker
 • Subscription: see who granted your plan
-• Your phone no longer shows up twice in signed-in devices after a reinstall
-• The QR code screen closes properly
+• The app lets you know when a new version is out
+• Cancelled sessions no longer show as on today
+• Your phone no longer shows up twice in signed-in devices
 • Smaller fixes
 ```
 ### Added
@@ -37,7 +39,7 @@ _Aligned with iOS 1.4.0: sharing with your coach. Release notes for the store: b
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
   scanning an invite now closes it once.
 
-## [35] (1.3.1) — 2026-12-13
+## [35] (1.3.1) — 2026-12-13 — not released (draft; replaced by 36)
 _iOS 1.3.1 parity: the day card on Home and the coach Team rows. Release notes for the store: below._
 
 **Play release notes (en-US):**
