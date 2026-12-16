@@ -596,8 +596,7 @@ fun WorkoutScreen(
                             dayLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())),
                             badge = "Coaching" to Icons.Filled.FitnessCenter) { slot ->
                             val booked = (slot.capacity - slot.remaining).coerceAtLeast(0)
-                            "${slot.startTime}–${slot.endTime} · " +
-                                (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
+                            (if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${slot.capacity}"))
                         }
                     }
                 }
@@ -1342,8 +1341,9 @@ internal fun BookedTodayStrip(
     dayLabel: String,
     // What the card is, top right (e.g. "Coaching" on the coach's Home), when nothing around says it.
     badge: Pair<String, androidx.compose.ui.graphics.vector.ImageVector>? = null,
+    // The line under the name (the time is in the tile beside it).
     detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String =
-        { "${it.startTime}–${it.endTime}${it.coachName?.let { n -> " · $n" } ?: ""}" },
+        { it.coachName ?: "${it.startTime}–${it.endTime}" },
 ) {
     // Ticks each minute so "In 25 min" / "Now" / "Done" stay current.
     var nowMinutes by remember { androidx.compose.runtime.mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
@@ -1354,12 +1354,11 @@ internal fun BookedTodayStrip(
         }
     }
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (slots.size > 1) 8.dp else 14.dp)) {
-        // Where it rests: the next session to start, so Next up shows without swiping (one already on
-        // is a swipe back); once none are left to start, the one on now; then the last. iOS: startPage.
+        // Where it rests: the session on now, else the next to start (Next up), else the last. iOS: startPage.
         val start = when {
             !isToday -> 0
-            else -> slots.indexOfFirst { hhmm(it.startTime) > nowMinutes }.takeIf { it >= 0 }
-                ?: slots.indexOfFirst { hhmm(it.endTime) > nowMinutes }.takeIf { it >= 0 }
+            else -> slots.indexOfFirst { hhmm(it.startTime) <= nowMinutes && hhmm(it.endTime) > nowMinutes }.takeIf { it >= 0 }
+                ?: slots.indexOfFirst { hhmm(it.startTime) > nowMinutes }.takeIf { it >= 0 }
                 ?: slots.lastIndex
         }
         val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { slots.size }
@@ -1410,9 +1409,29 @@ internal fun BookedTodayStrip(
             androidx.compose.foundation.pager.HorizontalPager(state = pager, pageSpacing = 14.dp, modifier = Modifier.fillMaxWidth()) { page ->
                 BookedRow(slots[page], isToday, nowMinutes, detail)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                slots.indices.forEach { i ->
-                    Box(Modifier.size(6.dp).background(Color.White.copy(alpha = if (i == pager.currentPage) 0.8f else 0.25f), CircleShape))
+            // The day at a glance, one segment per session: filled once done, filling in the accent
+            // while it's on, empty to come. The one shown is taller; tap a segment to show it. iOS: timeline.
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                slots.forEachIndexed { i, slot ->
+                    val picked = i == pager.currentPage
+                    val st = hhmm(slot.startTime)
+                    val en = hhmm(slot.endTime)
+                    val fill = when {
+                        !isToday || nowMinutes < st -> 0f
+                        nowMinutes >= en -> 1f
+                        else -> ((nowMinutes - st).toFloat() / (en - st).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                    val live = isToday && nowMinutes in st until en
+                    Box(Modifier.weight(1f).height(14.dp).clickable(interactionSource = null, indication = null) {
+                        scope.launch { pager.animateScrollToPage(i) }
+                    }, contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(if (picked) 6.dp else 3.dp)
+                            .graphicsLayer { alpha = if (picked) 1f else 0.7f }
+                            .clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+                            Box(Modifier.fillMaxWidth(fill).fillMaxHeight()
+                                .background(if (live) TrackstarAccent else Color.White.copy(alpha = 0.45f), CircleShape))
+                        }
+                    }
                 }
             }
         }
@@ -1426,31 +1445,48 @@ private fun BookedRow(
     nowMinutes: Int,
     detail: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String,
 ) {
+    val start = hhmm(slot.startTime)
+    val end = hhmm(slot.endTime)
+    // done / live / upcoming (always upcoming on other days)
+    val done = isToday && nowMinutes >= end
+    val live = isToday && !done && nowMinutes >= start
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-        Box(Modifier.size(40.dp).background(TrackstarAccent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.EventAvailable, null, tint = TrackstarAccent, modifier = Modifier.size(16.dp))
+        // The start time and length, where a generic icon used to be: accent while it's on, dim once done.
+        val tileText = when { live -> Color.White; done -> Color.White.copy(alpha = 0.4f); else -> TrackstarAccent }
+        Column(Modifier.size(width = 48.dp, height = 42.dp).clip(RoundedCornerShape(12.dp))
+            .background(when { live -> TrackstarAccent; done -> Color.White.copy(alpha = 0.06f); else -> TrackstarAccent.copy(alpha = 0.15f) }),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            androidx.compose.material3.Text(slot.startTime, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tileText)
+            val length = end - start
+            if (length > 0) {
+                androidx.compose.material3.Text(if (length >= 60 && length % 60 == 0) "${length / 60}h" else "${length}m",
+                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = tileText.copy(alpha = tileText.alpha * 0.7f))
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             androidx.compose.material3.Text(slot.title?.takeIf { it.isNotBlank() } ?: tr("Coaching session"), fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = if (done) 0.55f else 1f), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             androidx.compose.material3.Text(detail(slot),
-                fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                fontSize = 12.sp, color = Color.White.copy(alpha = if (done) 0.35f else 0.5f), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (isToday) {
-            val start = hhmm(slot.startTime)
-            val end = hhmm(slot.endTime)
-            val (text, live) = when {
-                nowMinutes >= end -> tr("Done") to false
-                nowMinutes >= start -> tr("Now") to true
-                start - nowMinutes < 60 -> trf("In %s min", start - nowMinutes) to false
-                else -> trf("In %sh", Math.round((start - nowMinutes) / 60.0)) to false
+            val text = when {
+                done -> tr("Done")
+                live -> if (end - nowMinutes < 60) trf("%s min left", end - nowMinutes) else tr("Now")
+                start - nowMinutes < 60 -> trf("In %s min", start - nowMinutes)
+                else -> trf("In %sh", Math.round((start - nowMinutes) / 60.0))
             }
+            val fg = when { live -> Color.White; done -> Color.White.copy(alpha = 0.45f); else -> Color.White.copy(alpha = 0.7f) }
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.height(26.dp).clip(CircleShape).background(if (live) TrackstarAccent else Color.White.copy(alpha = 0.1f))
-                .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (live) Color.White else Color.White.copy(alpha = 0.7f))
+            Row(Modifier.height(26.dp).clip(CircleShape)
+                .background(when { live -> TrackstarAccent; done -> Color.White.copy(alpha = 0.06f); else -> Color.White.copy(alpha = 0.1f) })
+                .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (done) { Icon(Icons.Filled.Check, null, tint = fg, modifier = Modifier.size(12.dp)); Spacer(Modifier.width(4.dp)) }
+                if (live) { Box(Modifier.size(6.dp).background(Color.White, CircleShape)); Spacer(Modifier.width(4.dp)) }
+                androidx.compose.material3.Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg)
             }
         }
     }
@@ -1920,5 +1956,33 @@ private fun StatColumn(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f))
+    }
+}
+
+// Debug demo (activityDemo=todayStrip): the day's sessions strip on the coach's Home and the
+// athlete's Book card, with sessions around now (one done, one on, two to come) and an all-done day.
+@Composable
+internal fun TodayStripDemo() {
+    val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+    fun t(o: Int) = (now + o).coerceIn(0, 23 * 60 + 59).let { "%02d:%02d".format(it / 60, it % 60) }
+    fun slot(id: String, a: Int, b: Int, title: String, booked: Int, cap: Int = 8) = com.vasilisneo.trackstar.data.api.SlotResponse(
+        id = id, coachId = "c", coachName = "Maria Ioannou", date = "", startTime = t(a), endTime = t(b), capacity = cap,
+        remaining = cap - booked, full = booked >= cap, bookedByMe = true, title = title, notes = null, attendees = null)
+    val day = listOf(slot("a", -150, -90, "Mobility", 6), slot("b", -20, 40, "Strength", 8), slot("c", 90, 150, "HIIT", 3),
+        slot("d", 200, 260, "Open gym", 0, 12))
+    val done = listOf(slot("e", -300, -240, "Mobility", 6), slot("f", -200, -140, "Strength", 5))
+    val coach: (com.vasilisneo.trackstar.data.api.SlotResponse) -> String = { s ->
+        val booked = s.capacity - s.remaining
+        if (booked == 0) tr("No bookings yet") else trf("%s booked", "$booked/${s.capacity}")
+    }
+    val badge = "Coaching" to Icons.Filled.FitnessCenter
+    Column(Modifier.fillMaxSize().background(Color(0xFF0D0D17)).statusBarsPadding().padding(16.dp).padding(top = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf(Triple(day, badge, coach), Triple(listOf(day[2]), null, null), Triple(done, badge, coach)).forEach { (slots, b, d) ->
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                if (d != null) BookedTodayStrip(slots, isToday = true, dayLabel = "", badge = b, detail = d)
+                else BookedTodayStrip(slots, isToday = true, dayLabel = "", badge = b)
+            }
+        }
     }
 }

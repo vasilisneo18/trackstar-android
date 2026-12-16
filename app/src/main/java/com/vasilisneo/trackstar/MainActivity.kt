@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
             if (activityDemo != null && activityDemo != "sessionInApp") {
                 TrackstarTheme {
                     if (activityDemo == "session") com.vasilisneo.trackstar.ui.screens.main.activity.SessionDemo(intent.getIntExtra("logSets", 0))
+                    else if (activityDemo == "todayStrip") com.vasilisneo.trackstar.ui.screens.main.workout.TodayStripDemo()
                     else if (activityDemo == "cardioPicker") androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(Modifier.background(androidx.compose.ui.graphics.Color(0xFF0D0D17)))) {
                         com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
                             last = com.vasilisneo.trackstar.data.activity.ActivityType.Run, onPick = {}, onDismiss = {})
