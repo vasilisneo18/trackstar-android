@@ -7,15 +7,33 @@ Entries are keyed by Play **versionCode** (with the user-facing versionName in
 parentheses). Newest first.
 
 ## [Unreleased]
+
+## [36] (1.4.0) — 2026-12-16
+_Aligned with iOS 1.4.0: sharing with your coach. Release notes for the store: below._
+
+**Play release notes (en-US):**
+```
+• Choose what your coach sees: workout plan, history, diet, activities and profile details
+• Coaches: a redesigned athlete profile, and a clear card for anything kept private
+• The Cardio card is now called Indoor, with a new machine picker
+• Subscription: see who granted your plan
+• Your phone no longer shows up twice in signed-in devices after a reinstall
+• The QR code screen closes properly
+• Smaller fixes
+```
+### Added
+- Sharing with your coach (Profile → coach card → My Coach): workout plan on by default;
+  workout history, diet, activities and profile details off until switched on. Coach dashboard
+  shows "Not shared by …".
+- Subscription: "Plan granted by <coach or Trackstar>" (remembered, no "Trackstar" flash).
+### Changed
+- Coach athlete profile redesigned (header, stats, capsule stepper, note cards).
+- The Cardio card is now called Indoor; Choose a machine is a sheet with an X, collapsing
+  title and machine tiles.
+- My Coach sharing screen matches iOS (icons beside the titles).
 ### Fixed
 - Devices: reinstalling the app no longer lists the phone twice (the device id now survives
   reinstalls).
-### Added
-- Sharing with your coach (My Coach): workout plan on by default; workout history, diet and
-  activities off until switched on. Coach dashboard shows "Not shared by …".
-### Changed
-- The Cardio card is now called Indoor.
-### Fixed
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
   scanning an invite now closes it once.
 
