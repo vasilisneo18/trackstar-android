@@ -807,7 +807,10 @@ private fun RecorderContent(
             // Cardio's machine was picked from the list before the recorder opened.
             if (snapshot.state == ActivityRecorder.State.Idle && !indoor) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    (if (initialType.isSlope) ActivityType.slopes else ActivityType.everyday).forEach { t ->
+                    // Hikes start from the Hiking card when it's on, so the Activity card offers Run · Walk · Ride.
+                    val everyday = if (com.vasilisneo.trackstar.data.activity.TrailCatalog.enabled.value && initialType != ActivityType.Hike)
+                        ActivityType.everyday - ActivityType.Hike else ActivityType.everyday
+                    (if (initialType.isSlope) ActivityType.slopes else everyday).forEach { t ->
                         val selected = snapshot.type == t
                         // Icon over label so four types (Run · Walk · Hike · Ride) fit, in Greek too.
                         Column(
