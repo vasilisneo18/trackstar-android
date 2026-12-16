@@ -209,7 +209,13 @@ class WorkoutViewModel(
         }
     }
 
-    init { fetch(); loadLastWeek(); loadBookings() }
+    init {
+        fetch(); loadLastWeek(); loadBookings()
+        // A booking push while the app is open: reload the Book card and the coach's sessions.
+        viewModelScope.launch {
+            com.vasilisneo.trackstar.data.push.PushEvents.bookingsChanged.collect { loadBookings(); if (coachSlots.isNotEmpty()) loadCoachSlots() }
+        }
+    }
 
     // The day it was when Home last looked. If the app was left open on today and the date has
     // since changed (past midnight), Home moves on to the new today instead of staying on yesterday.

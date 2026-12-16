@@ -148,7 +148,13 @@ class AthletesViewModel(
     val coachName: String = listOfNotNull(tokenStore.firstName?.ifBlank { null }, tokenStore.lastName?.ifBlank { null })
         .joinToString(" ")
 
-    init { fetch() }
+    init {
+        fetch()
+        // A booking push while the app is open: reload the Session booking widget and Team rows.
+        viewModelScope.launch {
+            com.vasilisneo.trackstar.data.push.PushEvents.bookingsChanged.collect { fetchUpcomingSession() }
+        }
+    }
 
     fun fetch() {
         viewModelScope.launch {

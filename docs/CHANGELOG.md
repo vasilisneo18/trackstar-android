@@ -40,6 +40,8 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
   scanning an invite now closes it once.
 - Today's sessions strip (Book card / coach Session booking): no back button or snapping back
   once every session is done; the back button is an icon only.
+- Booking cards (Home Book card, coach Home, Session booking widget, Team rows) reload when a
+  booking push arrives while the app is open (PushEvents.bookingsChanged).
 ### Changed
 - Today's sessions strip redesigned: a start-time tile (accent while on, dim when done), the
   session on now shown first with "40 min left", and ✓ Done. Debug demo: activityDemo=todayStrip.

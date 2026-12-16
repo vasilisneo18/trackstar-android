@@ -30,6 +30,7 @@ class TrackstarMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val title = message.notification?.title ?: message.data["title"] ?: "Trackstar"
         val body = message.notification?.body ?: message.data["body"] ?: return
+        if (message.data["type"] == "booking") PushEvents.bookingPushArrived()
         showNotification(title, body, message.data)
     }
 
