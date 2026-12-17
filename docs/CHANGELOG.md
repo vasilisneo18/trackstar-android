@@ -15,13 +15,14 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 **Play release notes (en-US):**
 ```
 • A fresh new app icon
+• Share an activity on your own photo
 • Choose what your coach sees: workout plan, history, diet, activities and profile details
-• Coaches: a redesigned athlete profile, and a clear card for anything kept private
+• Coaches: a redesigned athlete profile
 • The Cardio card is now called Indoor, with a new machine picker
 • Subscription: see who granted your plan
 • The app lets you know when a new version is out
 • Cancelled sessions no longer show as on today
-• Your phone no longer shows up twice in signed-in devices
+• Your phone no longer shows twice in your devices
 • Smaller fixes
 ```
 ### Added
@@ -29,7 +30,14 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
   workout history, diet, activities and profile details off until switched on. Coach dashboard
   shows "Not shared by …".
 - Subscription: "Plan granted by <coach or Trackstar>" (remembered, no "Trackstar" flash).
+- Share on a photo (activity → Share → Share image, ShareImageScreen): Map / Photo switch; take a
+  photo or pick one; title, stats and a white Trackstar mark centred at the bottom; the route in
+  white in an editing box (drag to move, corner dots or pinch to resize, Route to hide it).
+  Opens as a LockedSheet so dragging the route never moves the sheet. Debug:
+  --es activityDemo run --es sharePhoto <file>.
 ### Changed
+- Launch splash: just the logo, animated — the ring draws round, then the star springs out of
+  the middle, in the plan's colour.
 - Coach athlete profile redesigned (header, stats, capsule stepper, note cards).
 - The Cardio card is now called Indoor; Choose a machine is a sheet with an X, collapsing
   title and machine tiles.
@@ -40,7 +48,7 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
   scanning an invite now closes it once.
 - Today's sessions strip (Book card / coach Session booking): no back button or snapping back
-  once every session is done; the back button is an icon only.
+  once every session is done; the back button says Back.
 - Booking cards (Home Book card, coach Home, Session booking widget, Team rows) reload when a
   booking push arrives while the app is open (PushEvents.bookingsChanged).
 ### Changed

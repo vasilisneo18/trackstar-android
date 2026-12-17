@@ -1,8 +1,10 @@
 package com.vasilisneo.trackstar.ui.screens.main.activity
 
-// Sharing an activity as an image — mirrors iOS's ActivityShare.swift: the route on the map, the
-// Trackstar name with the plan-coloured logo on top, then the title, day and times and the three
-// headline stats. 4:5 (1080 × 1350 px), sized for Instagram, WhatsApp and Messages.
+// Sharing an activity as an image — mirrors iOS's ActivityShare.swift. 4:5 (1080 × 1350 px), sized
+// for Instagram, WhatsApp and Messages. Two looks: Map — the route on the map, the Trackstar name
+// with the plan-coloured logo on top, then the title, day and times and the three headline stats;
+// Photo — the user's photo filling the card, the title, stats and a white Trackstar mark centred
+// at the bottom, and the route traced in white where the user put it (ShareImageScreen.kt).
 
 import android.content.Context
 import android.content.Intent
@@ -46,11 +48,15 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.coroutines.resume
 
+/** Where the route sits on the Photo look, in card units (360 × 450): its centre and longer side. */
+data class RoutePlacement(val x: Float, val y: Float, val size: Float)
+
 object ActivityShare {
     /** Layout in dp-like units (same numbers as iOS points), drawn at 3×. */
     private const val SCALE = 3f
-    private const val CARD_W = 360f
-    private const val CARD_H = 450f
+    const val CARD_W = 360f
+    const val CARD_H = 450f
+    const val DEFAULT_ROUTE_SIZE = 130f
     private const val MAP_H = 290f
     private const val BACKGROUND = 0xFF0D0D17.toInt()
 
@@ -150,6 +156,128 @@ object ActivityShare {
             if (unit != null) c.drawText(unit, x + valuePaint.measureText(value) + 2, baseline, unitPaint)
         }
         bmp
+    }
+
+    /**
+     * The Photo look: [photo] filling the card (cropped to fit), darkened top and bottom so white
+     * text reads on any picture; the title, the three numbers and the white Trackstar mark centred
+     * along the bottom; the route traced in white at [route] (null: hidden). [scale] 3 for sharing;
+     * the preview draws it smaller and without the route (drawn live on top while it's moved).
+     */
+    suspend fun photoImage(
+        activity: RecordedActivity, photo: Bitmap, icon: VectorPainter, steps: Int?,
+        route: RoutePlacement?, scale: Float = SCALE,
+    ): Bitmap = withContext(Dispatchers.Default) {
+        val bmp = Bitmap.createBitmap((CARD_W * scale).toInt(), (CARD_H * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.scale(scale, scale)
+        // Cover-crop the photo.
+        val target = CARD_W / CARD_H
+        val srcW: Int; val srcH: Int
+        if (photo.width.toFloat() / photo.height > target) { srcH = photo.height; srcW = (photo.height * target).toInt() }
+        else { srcW = photo.width; srcH = (photo.width / target).toInt() }
+        val left = (photo.width - srcW) / 2; val top = (photo.height - srcH) / 2
+        c.drawBitmap(photo, Rect(left, top, left + srcW, top + srcH), RectF(0f, 0f, CARD_W, CARD_H), Paint(Paint.FILTER_BITMAP_FLAG))
+        c.drawRect(0f, 0f, CARD_W, 130f, Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, 130f, 0x59000000, 0x00000000, Shader.TileMode.CLAMP)
+        })
+        c.drawRect(0f, CARD_H - 250f, CARD_W, CARD_H, Paint().apply {
+            shader = LinearGradient(0f, CARD_H - 250f, 0f, CARD_H, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
+        })
+        val shadow = { p: Paint -> p.apply { setShadowLayer(4f, 0f, 1f, 0x80000000.toInt()) } }
+
+        if (route != null) drawRoute(c, activity.coordinates, route)
+
+        // Bottom block, centred: title, stats, brand — 7 apart, 18 from the bottom.
+        val titlePaint = shadow(text(19f, 0xFFFFFFFF.toInt(), bold = true))
+        val labelPaint = shadow(text(11f, 0xCCFFFFFF.toInt(), medium = true))
+        val valuePaint = shadow(text(22f, 0xFFFFFFFF.toInt(), bold = true))
+        val unitPaint = shadow(text(11f, 0xCCFFFFFF.toInt(), medium = true))
+        val brandPaint = shadow(text(12f, 0xE6FFFFFF.toInt(), bold = true))
+        val brandH = 16f; val statsH = 14f + 2f + 27f; val titleH = 24f; val gap = 7f
+        var y = CARD_H - 18f - brandH - gap - statsH - gap - titleH
+
+        val title = ellipsize(activity.displayTitle, titlePaint, CARD_W - 40 - 23)
+        val titleW = 16f + 7f + titlePaint.measureText(title)
+        val tx = (CARD_W - titleW) / 2
+        drawIcon(c, icon, tx, y + 4, 16f, 0xFFFFFFFF.toInt())
+        c.drawText(title, tx + 23f, y + 12 + baselineOffset(titlePaint), titlePaint)
+        y += titleH + gap
+        val colW = (CARD_W - 40) / 3
+        stats(activity, steps).forEachIndexed { i, (label, value, unit) ->
+            val cx = 20 + i * colW + colW / 2
+            c.drawText(label, cx - labelPaint.measureText(label) / 2, y + 7 + baselineOffset(labelPaint), labelPaint)
+            val w = valuePaint.measureText(value) + (unit?.let { 2 + unitPaint.measureText(it) } ?: 0f)
+            val baseline = y + 16 + 13.5f + baselineOffset(valuePaint)
+            c.drawText(value, cx - w / 2, baseline, valuePaint)
+            if (unit != null) c.drawText(unit, cx - w / 2 + valuePaint.measureText(value) + 2, baseline, unitPaint)
+        }
+        y += statsH + gap
+        val markSize = 14f
+        val brandW = markSize + 6f + brandPaint.measureText("Trackstar")
+        val bx = (CARD_W - brandW) / 2
+        c.drawPath(logoMark(RectF(bx, y + 1, bx + markSize, y + 1 + markSize)), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6FFFFFF.toInt(); setShadowLayer(4f, 0f, 1f, 0x80000000.toInt())
+        })
+        c.drawText("Trackstar", bx + markSize + 6f, y + 8 + baselineOffset(brandPaint), brandPaint)
+        bmp
+    }
+
+    /** The route's width and height as fractions of its longer side (a straight line still gets some width). */
+    fun routeAspect(coords: List<com.google.android.gms.maps.model.LatLng>): Pair<Float, Float> {
+        if (coords.size < 2) return 1f to 1f
+        val lats = coords.map { it.latitude }; val lngs = coords.map { it.longitude }
+        val k = kotlin.math.cos((lats.min() + lats.max()) / 2 * Math.PI / 180)
+        val w = (lngs.max() - lngs.min()) * k; val h = lats.max() - lats.min()
+        val longest = maxOf(w, h, 1e-9)
+        return maxOf((w / longest).toFloat(), 0.08f) to maxOf((h / longest).toFloat(), 0.08f)
+    }
+
+    /** The route's outline fitted into [rect], north up, keeping its proportions. */
+    fun routePath(coords: List<com.google.android.gms.maps.model.LatLng>, rect: RectF): Path {
+        val path = Path()
+        if (coords.size < 2) return path
+        val midLat = (coords.minOf { it.latitude } + coords.maxOf { it.latitude }) / 2
+        val k = kotlin.math.cos(midLat * Math.PI / 180)
+        val xs = coords.map { it.longitude * k }; val ys = coords.map { -it.latitude }
+        val minX = xs.min(); val minY = ys.min()
+        val w = maxOf(xs.max() - minX, 1e-9); val h = maxOf(ys.max() - minY, 1e-9)
+        val s = minOf(rect.width() / w, rect.height() / h)
+        val dx = rect.left + (rect.width() - w * s) / 2; val dy = rect.top + (rect.height() - h * s) / 2
+        coords.indices.forEach { i ->
+            val px = (dx + (xs[i] - minX) * s).toFloat(); val py = (dy + (ys[i] - minY) * s).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        return path
+    }
+
+    private fun drawRoute(c: Canvas, coords: List<com.google.android.gms.maps.model.LatLng>, r: RoutePlacement) {
+        if (coords.size < 2) return
+        val (aw, ah) = routeAspect(coords)
+        val w = r.size * aw; val h = r.size * ah
+        c.drawPath(routePath(coords, RectF(r.x - w / 2, r.y - h / 2, r.x + w / 2, r.y + h / 2)), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 3.5f; color = 0xFFFFFFFF.toInt()
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+            setShadowLayer(4f, 0f, 1f, 0x80000000.toInt())
+        })
+    }
+
+    /** The logo's ring and star (even-odd), as on the app icon. iOS: LogoMark. */
+    private fun logoMark(rect: RectF): Path {
+        val cx = rect.centerX(); val cy = rect.centerY(); val r = minOf(rect.width(), rect.height()) / 2
+        return Path().apply {
+            fillType = Path.FillType.EVEN_ODD
+            addCircle(cx, cy, r, Path.Direction.CW)
+            addCircle(cx, cy, r * 0.838f, Path.Direction.CW)
+            val outer = r * 0.608f; val inner = r * 0.292f
+            for (i in 0 until 10) {
+                val radius = if (i % 2 == 0) outer else inner
+                val a = -Math.PI / 2 + i * Math.PI / 5
+                val x = (cx + radius * kotlin.math.cos(a)).toFloat(); val y = (cy + radius * kotlin.math.sin(a)).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
     }
 
     /** Writes the image to the cache and opens the system share sheet. */

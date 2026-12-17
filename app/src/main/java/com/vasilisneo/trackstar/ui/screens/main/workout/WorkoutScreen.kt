@@ -1394,10 +1394,11 @@ internal fun BookedTodayStrip(
             }
             if (slots.size > 1 && hasNext && pager.currentPage != start) {
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
-                        .clickable { scope.launch { pager.animateScrollToPage(start) } },
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, tr("Back to next"), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
+                Row(Modifier.height(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                        .clickable { scope.launch { pager.animateScrollToPage(start) } }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
+                    androidx.compose.material3.Text(tr("Back"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.85f))
                 }
             }
             Spacer(Modifier.weight(1f))

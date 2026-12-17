@@ -158,7 +158,8 @@ class MainActivity : ComponentActivity() {
                     }
                     else if (activityDemo == "athleteProfile") com.vasilisneo.trackstar.ui.screens.main.coach.AthleteProfileDemo(
                         shared = !intent.getBooleanExtra("notShared", false))
-                    else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDemo(activityDemo, intent.getIntExtra("demoSteps", 0).takeIf { it > 0 })
+                    else com.vasilisneo.trackstar.ui.screens.main.activity.ActivityDemo(activityDemo, intent.getIntExtra("demoSteps", 0).takeIf { it > 0 },
+                        intent.getStringExtra("sharePhoto"))
                 }
                 return@setContent
             }

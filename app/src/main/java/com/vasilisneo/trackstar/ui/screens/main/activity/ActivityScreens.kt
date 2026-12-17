@@ -1078,6 +1078,9 @@ fun ActivityDetailContent(
     var confirmDelete by remember { mutableStateOf(false) }
     // Drawing the share image (the share button shows a loading circle meanwhile).
     var preparingShare by remember { mutableStateOf(false) }
+    /** The share-image screen (Map or Photo look) and its already-drawn Map card. */
+    var sharingImage by remember { mutableStateOf(false) }
+    var shareMapCard by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     // Share → post it to a community, or the image.
     var shareChoice by remember { mutableStateOf(false) }
     val communityOn by com.vasilisneo.trackstar.data.community.CommunitySwitch.enabled.collectAsState()
@@ -1141,10 +1144,12 @@ fun ActivityDetailContent(
             preparingShare = true
             scope.launch {
                 runCatching {
+                    // The Map look is drawn here (it needs the detail screen's map), then the share-image
+                    // screen opens to pick Map or Photo.
                     val map = ActivityShare.mapSnapshot(googleMap, shown)
-                    val image = ActivityShare.image(context, shown, map, iconPainter, steps,
+                    shareMapCard = ActivityShare.image(context, shown, map, iconPainter, steps,
                         com.vasilisneo.trackstar.data.billing.BillingManager.currentPlan.value)
-                    ActivityShare.debugImageSink?.invoke(image) ?: ActivityShare.present(context, image, shown.displayTitle)
+                    sharingImage = true
                 }
                 preparingShare = false
             }
@@ -1372,6 +1377,7 @@ fun ActivityDetailContent(
                 else Icon(Icons.Filled.IosShare, contentDescription = tr("Share"), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
+        if (sharingImage) ShareImageScreen(shown, shareMapCard, iconPainter, steps) { sharingImage = false }
         if (shareChoice) ShareActivitySheet(
             onPick = { community ->
                 shareChoice = false

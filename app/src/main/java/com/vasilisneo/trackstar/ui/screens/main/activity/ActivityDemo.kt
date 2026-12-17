@@ -3,6 +3,7 @@ package com.vasilisneo.trackstar.ui.screens.main.activity
 // Debug-only harness (like iOS's -activityDemo): opens a sample activity's detail without signing in.
 //   adb shell am start -n com.vasilisneo.trackstar/.MainActivity --es activityDemo run|walk|hike [--ei demoSteps 6240]
 // Tapping Share shows the drawn image full screen instead of opening the share sheet.
+//   ... --es sharePhoto /sdcard/Download/x.jpg: opens the share-image screen on the Photo look with that picture.
 //   ... --es activityDemo session [--ei logSets N]: a sample workout (180 s rests, a timed plank),
 //   with the first N sets logged after 1.5 s.
 
@@ -31,16 +32,26 @@ import java.time.LocalDate
 import kotlin.math.sin
 
 @Composable
-fun ActivityDemo(type: String, steps: Int?) {
+fun ActivityDemo(type: String, steps: Int?, sharePhoto: String? = null) {
     var image by remember { mutableStateOf<Bitmap?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     DisposableEffect(Unit) {
         ActivityShare.debugSteps = steps
-        ActivityShare.debugImageSink = { image = it }
+        ActivityShare.debugImageSink = { bmp ->
+            image = bmp
+            // Also saved, to check the shared picture: adb shell run-as … cat files/share_debug.png
+            runCatching { java.io.File(context.filesDir, "share_debug.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
         onDispose { ActivityShare.debugSteps = null; ActivityShare.debugImageSink = null }
     }
     val activity = remember(type) { sample(type) }
     Box(Modifier.fillMaxSize()) {
         ActivityDetailDialog(activity = activity, onClose = {})
+        val photo = remember(sharePhoto) { sharePhoto?.let { android.graphics.BitmapFactory.decodeFile(it) } }
+        if (photo != null) {
+            val icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(activity.icon())
+            ShareImageScreen(activity, null, icon, steps, initialPhoto = photo) {}
+        }
         image?.let {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { image = null }) {
                 Image(it.asImageBitmap(), null, modifier = Modifier.fillMaxSize().padding(20.dp))
