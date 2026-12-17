@@ -14,6 +14,7 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 
 **Play release notes (en-US):**
 ```
+• A fresh new app icon
 • Choose what your coach sees: workout plan, history, diet, activities and profile details
 • Coaches: a redesigned athlete profile, and a clear card for anything kept private
 • The Cardio card is now called Indoor, with a new machine picker
@@ -43,6 +44,8 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 - Booking cards (Home Book card, coach Home, Session booking widget, Team rows) reload when a
   booking push arrives while the app is open (PushEvents.bookingsChanged).
 ### Changed
+- New launcher icon (ring and star on navy, plan colours) matching iOS; in-app logos and the
+  pull-to-refresh logo match.
 - Today's sessions strip redesigned: the session on now shown first with "40 min left", and ✓ Done. Debug demo: activityDemo=todayStrip.
 
 ## [35] (1.3.1) — 2026-12-13 — not released (draft; replaced by 36)

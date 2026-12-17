@@ -1,6 +1,6 @@
 package com.vasilisneo.trackstar.ui.components
 
-// Pull to refresh with our logo instead of the system spinner: the medallion (disc, ring, star) in
+// Pull to refresh with our logo instead of the system spinner: the logo (ring and star) in
 // the plan's icon colour turns as you pull and spins while it refreshes. iOS: LogoRefreshControl.
 
 import androidx.compose.animation.core.LinearEasing
@@ -75,9 +75,8 @@ fun LogoRefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, modif
         val path = Path().apply {
             fillType = PathFillType.EvenOdd
             addOval(androidx.compose.ui.geometry.Rect(c, r))
-            addOval(androidx.compose.ui.geometry.Rect(c, r * 0.784f))
-            addOval(androidx.compose.ui.geometry.Rect(c, r * 0.727f))
-            val outer = r * 0.433f; val inner = r * 0.179f
+            addOval(androidx.compose.ui.geometry.Rect(c, r * 0.838f))
+            val outer = r * 0.608f; val inner = r * 0.292f
             for (i in 0 until 10) {
                 val radius = if (i % 2 == 0) outer else inner
                 val angle = -Math.PI / 2 + i * Math.PI / 5
@@ -90,10 +89,10 @@ fun LogoRefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, modif
     }
 }
 
-/** The medallion's colour in the plan's app icon (graphite when free). */
+/** The logo's colour in the plan's app icon (white when free). */
 private fun logoColor(plan: AppPlan): Color = when (plan) {
-    AppPlan.FREE -> Color(0xFF7C8493)
-    AppPlan.BRONZE -> Color(0xFFCE8946)
-    AppPlan.SILVER -> Color(0xFF9E9E9E)
-    AppPlan.GOLD -> Color(0xFFD3AF37)
+    AppPlan.FREE -> Color(0xFFE6EBF4)
+    AppPlan.BRONZE -> Color(0xFFCB874E)
+    AppPlan.SILVER -> Color(0xFFC0C5CE)
+    AppPlan.GOLD -> Color(0xFFDEB950)
 }
