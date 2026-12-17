@@ -358,6 +358,8 @@ fun WorkoutScreen(
         dayActivities.map { DayDoneItem.Activity(it) }
     // The planned sessions that still get a card in the workout section (logged ones are in the day card).
     val workoutCards = displaySessions.filter { it !is SessionDisplay.Completed }
+    // Everything on the day is logged (shown in the day card at the top) — no Plan / Copy prompt.
+    val dayWorkoutDone = workoutCards.isEmpty() && viewModel.completedOnSelectedDay.isNotEmpty()
 
     // A past day with no steps (once known), tests, coaching sessions or anything done.
     fun pastDayQuiet(): Boolean = isPast && pastSteps != null && testsDoneOnDay.isEmpty() && dayDoneItems.isEmpty() &&
@@ -366,7 +368,7 @@ fun WorkoutScreen(
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
         // A past day without a workout: only to say "No data" when nothing else shows.
-        HomeWidget.Workout -> showWorkoutWidget.value && (workoutCards.isNotEmpty() || !isPast || rearranging ||
+        HomeWidget.Workout -> showWorkoutWidget.value && (workoutCards.isNotEmpty() || (!isPast && !dayWorkoutDone) || rearranging ||
             (pastDayQuiet() && HomeWidget.entries.all { it == HomeWidget.Workout || !isShown(it) }))
         HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
@@ -402,7 +404,7 @@ fun WorkoutScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (workoutCards.isEmpty()) {
                 if (isPast) { if (pastDayIsEmpty()) NoDataForDay() }
-                else PlanSessionCard(
+                else if (!dayWorkoutDone) PlanSessionCard(
                     lastWeek = viewModel.lastWeekSessions,
                     weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
                     onPlan = onScheduleWorkout,
