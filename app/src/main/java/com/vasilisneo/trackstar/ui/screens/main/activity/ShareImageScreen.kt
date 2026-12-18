@@ -180,8 +180,10 @@ fun ShareImageScreen(activity: RecordedActivity, mapCard: Bitmap?, icon: VectorP
         }
     }
 
-    // A page sheet that only moves by its grabber, so dragging the route never drags the sheet.
-    LockedSheet(onDismissRequest = onClose) { close ->
+    // A page sheet that only moves by its grabber, so dragging the route never drags the sheet; a
+    // stray tap above it doesn't close it either (the photo and route would be lost) — X, swipe
+    // down on the grabber or back.
+    LockedSheet(onDismissRequest = onClose, closeOnTapAbove = false) { close ->
         Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = LocalBarInsets.current.bottom)) {
             Box(Modifier.padding(start = 16.dp, top = 8.dp).size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
                 .clickable(onClick = close).testTag("shareImage.close"), contentAlignment = Alignment.Center) {

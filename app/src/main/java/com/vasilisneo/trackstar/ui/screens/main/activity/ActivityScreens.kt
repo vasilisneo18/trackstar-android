@@ -218,7 +218,8 @@ fun AppSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
  *  it closes from the grabber (drag down), the X, back, or a tap above it. iOS: .sheet. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun LockedSheet(onDismissRequest: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
+fun LockedSheet(onDismissRequest: () -> Unit, closeOnTapAbove: Boolean = true,
+                content: @Composable (close: () -> Unit) -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val bottom = with(density) { WindowInsets.systemBars.getBottom(this).toDp() }
     val scope = rememberCoroutineScope()
@@ -245,7 +246,8 @@ fun LockedSheet(onDismissRequest: () -> Unit, content: @Composable (close: () ->
                     .graphicsLayer { alpha = progress.value }
                     .background(Color.Black.copy(alpha = 0.45f))
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null, onClick = close)
+                        // closeOnTapAbove false: the tap is still caught (not passed to the app), just ignored.
+                        indication = null, onClick = { if (closeOnTapAbove) close() })
             )
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetHeight)
