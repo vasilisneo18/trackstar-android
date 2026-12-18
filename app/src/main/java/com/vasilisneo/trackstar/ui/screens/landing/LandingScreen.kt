@@ -384,8 +384,9 @@ private fun ButtonsSection(onCreateAccount: () -> Unit, onLogin: () -> Unit, mod
                 .fillMaxWidth()
                 .height(56.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color.White.copy(alpha = 0.1f))
-                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
+                // Glass, like iOS's Liquid Glass button: a light sheen from the top and a bright rim.
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))))
+                .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.08f))), RoundedCornerShape(28.dp))
                 .clickable(onClick = onLogin),
             contentAlignment = Alignment.Center
         ) {
