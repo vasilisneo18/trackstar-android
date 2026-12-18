@@ -6,7 +6,7 @@
         <item name="android:windowBackground">@color/trackstar_background</item>
         <item name="android:windowSplashScreenBackground">@color/trackstar_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_free</item>
-        <item name="android:windowSplashScreenAnimationDuration">850</item>
+        <item name="android:windowSplashScreenAnimationDuration">1000</item>
     </style>
     <style name="Theme.Trackstar.SplashBronze">
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_bronze</item>

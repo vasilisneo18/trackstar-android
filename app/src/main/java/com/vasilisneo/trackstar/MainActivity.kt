@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
         content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val elapsed = android.os.SystemClock.uptimeMillis() - started
-                val done = (com.vasilisneo.trackstar.ui.components.SplashGate.ready && elapsed >= 850) || elapsed >= 3000
+                val done = (com.vasilisneo.trackstar.ui.components.SplashGate.ready && elapsed >= 1300) || elapsed >= 3000
                 if (done) content.viewTreeObserver.removeOnPreDrawListener(this)
                 else content.postInvalidateOnAnimation()   // check again next frame
                 return done
