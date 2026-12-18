@@ -36,7 +36,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.vasilisneo.trackstar.R
 import com.vasilisneo.trackstar.data.billing.AppPlan
-import com.vasilisneo.trackstar.data.billing.BillingManager
 import com.vasilisneo.trackstar.ui.theme.TrackstarBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -63,12 +62,14 @@ fun splashLogoRes(plan: AppPlan): Pair<Int, Int> = when (plan) {
     AppPlan.GOLD -> R.drawable.splash_ring_gold to R.drawable.splash_star_gold
 }
 
+/** Drawn in Compose: on Android 8–11 as the app opens, and on every version after logging out
+ *  ([fadeIn] over the screen being left). Hands over to the welcome screen like the system one. */
 @Composable
-fun LaunchSplash() {
+fun LaunchSplash(fadeIn: Boolean = false) {
     var shown by remember { mutableStateOf(true) }
     if (!shown) return
-    val plan = remember { BillingManager.lastKnownPlan }
-    val alpha = remember { Animatable(1f) }
+    val plan = remember { SplashGate.plan }
+    val alpha = remember { Animatable(if (fadeIn) 0f else 1f) }
     val scale = remember { Animatable(1f) }
     // How far round the ring has drawn (0 → 1), and the star's pop.
     val ring = remember { Animatable(0f) }
@@ -78,14 +79,24 @@ fun LaunchSplash() {
     LaunchedEffect(Unit) {
         // Past the first busy frames, so the ring isn't half drawn before it's seen.
         repeat(2) { withFrameNanos { } }
+        if (fadeIn) launch { alpha.animateTo(1f, tween(200)) }
         launch { ring.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
         launch { delay(320); starAlpha.animateTo(1f, tween(150)) }
         launch { delay(320); starScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
         launch { delay(320); starAngle.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
         delay(1150)
-        launch { scale.animateTo(1.08f, tween(350, easing = FastOutLinearInEasing)) }
-        alpha.animateTo(0f, tween(350, easing = FastOutLinearInEasing))
+        val handoff = SplashGate.handoff
+        SplashGate.handoff = null
+        SplashGate.showing = false
+        if (handoff != null) {
+            // The welcome screen has the logo in the same place: just fade, it takes it from here.
+            handoff()
+            alpha.animateTo(0f, tween(200))
+        } else {
+            launch { scale.animateTo(1.08f, tween(350, easing = FastOutLinearInEasing)) }
+            alpha.animateTo(0f, tween(350, easing = FastOutLinearInEasing))
+        }
         shown = false
     }
     val (ringRes, starRes) = splashLogoRes(plan)

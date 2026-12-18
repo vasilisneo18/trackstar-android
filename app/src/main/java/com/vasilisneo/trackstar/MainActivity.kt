@@ -182,6 +182,11 @@ class MainActivity : ComponentActivity() {
         // Nothing to wait for on the landing page or in a debug demo.
         if (startDestination != "main" || activityDemo != null) com.vasilisneo.trackstar.ui.components.SplashGate.markReady()
         if (android.os.Build.VERSION.SDK_INT >= 31) holdLaunchScreen()
+        else if (savedInstanceState == null) {
+            // Android 8–11: LaunchSplash draws the logo in Compose (and hands over to the welcome screen).
+            com.vasilisneo.trackstar.ui.components.SplashGate.plan = com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan
+            com.vasilisneo.trackstar.ui.components.SplashGate.showing = true
+        }
         // Debug: store screenshots force a plan (GOLD for the coach tab) on the demo accounts.
         if (BuildConfig.DEBUG) intent.getStringExtra("demoPlan")?.let { com.vasilisneo.trackstar.data.billing.BillingManager.forceDemoPlan(it) }
         // Debug: the demo workout inside the real app (minimize / mini-bar / discard checks).
@@ -223,6 +228,8 @@ class MainActivity : ComponentActivity() {
                     // (.resetStack root), Login/Create-Account are pushed from it with a
                     // back button.
                     val navController = rememberNavController()
+                    // Bumped on logout: the launch logo plays again before the welcome screen.
+                    val logoutSplash = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
                     // Session expired (a token refresh failed — e.g. signed in on another device):
                     // force-logout to Landing so the app never runs on a dead session (like iOS).
                     androidx.compose.runtime.LaunchedEffect(navController) {
@@ -459,6 +466,9 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = { navController.popBackStack() },
                                 onLogout = {
                                     com.vasilisneo.trackstar.data.workout.ActiveWorkout.clear()
+                                    com.vasilisneo.trackstar.ui.components.SplashGate.plan = com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan
+                                    com.vasilisneo.trackstar.ui.components.SplashGate.showing = true
+                                    logoutSplash.intValue++
                                     navController.navigate("landing") {
                                         popUpTo("landing") { inclusive = true }
                                     }
@@ -858,6 +868,9 @@ class MainActivity : ComponentActivity() {
                     // The logo in the plan's colour as the app opens (cold start only). Android 12+ shows it
                     // in the system launch screen instead (holdLaunchScreen).
                     if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT < 31) com.vasilisneo.trackstar.ui.components.LaunchSplash()
+                    if (logoutSplash.intValue > 0) androidx.compose.runtime.key(logoutSplash.intValue) {
+                        com.vasilisneo.trackstar.ui.components.LaunchSplash(fadeIn = true)
+                    }
                   }
                 }
             }
