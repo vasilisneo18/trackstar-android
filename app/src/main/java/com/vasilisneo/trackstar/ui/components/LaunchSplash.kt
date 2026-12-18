@@ -63,7 +63,8 @@ fun splashLogoRes(plan: AppPlan): Pair<Int, Int> = when (plan) {
 }
 
 /** Drawn in Compose: on Android 8–11 as the app opens, and on every version after logging out
- *  ([fadeIn] over the screen being left). Hands over to the welcome screen like the system one. */
+ *  ([fadeIn]: faded in over the screen being left, the logo already drawn, handed over sooner).
+ *  Hands over to the welcome screen like the system one. */
 @Composable
 fun LaunchSplash(fadeIn: Boolean = false) {
     var shown by remember { mutableStateOf(true) }
@@ -72,20 +73,25 @@ fun LaunchSplash(fadeIn: Boolean = false) {
     val alpha = remember { Animatable(if (fadeIn) 0f else 1f) }
     val scale = remember { Animatable(1f) }
     // How far round the ring has drawn (0 → 1), and the star's pop.
-    val ring = remember { Animatable(0f) }
-    val starScale = remember { Animatable(0.2f) }
-    val starAngle = remember { Animatable(-72f) }
-    val starAlpha = remember { Animatable(0f) }
+    val drawn = fadeIn   // logging out: the finished logo from the start
+    val ring = remember { Animatable(if (drawn) 1f else 0f) }
+    val starScale = remember { Animatable(if (drawn) 1f else 0.2f) }
+    val starAngle = remember { Animatable(if (drawn) 0f else -72f) }
+    val starAlpha = remember { Animatable(if (drawn) 1f else 0f) }
     LaunchedEffect(Unit) {
         // Past the first busy frames, so the ring isn't half drawn before it's seen.
         repeat(2) { withFrameNanos { } }
-        if (fadeIn) launch { alpha.animateTo(1f, tween(200)) }
-        launch { ring.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
-        // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
-        launch { delay(550); starAlpha.animateTo(1f, tween(200)) }
-        launch { delay(550); starScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
-        launch { delay(550); starAngle.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
-        delay(1700)
+        if (fadeIn) {
+            alpha.animateTo(1f, tween(200))
+            delay(500)
+        } else {
+            launch { ring.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
+            // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
+            launch { delay(550); starAlpha.animateTo(1f, tween(200)) }
+            launch { delay(550); starScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+            launch { delay(550); starAngle.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+            delay(1700)
+        }
         val handoff = SplashGate.handoff
         SplashGate.handoff = null
         SplashGate.showing = false
