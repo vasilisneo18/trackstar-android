@@ -19,6 +19,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import com.vasilisneo.trackstar.data.billing.AppPlan
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -101,6 +103,8 @@ fun LandingScreen(
     // Opening the app: the logo starts where the launch screen left it (centred, at its size) with
     // the rest hidden, then moves up into place as the title and buttons come in. iOS: LandingView.
     val opening = remember { SplashGate.showing }
+    // The logo's plan colour; "Not you?" turns it back to Free.
+    var logoPlan by remember { mutableStateOf(SplashGate.plan) }
     var intro by remember { mutableStateOf(opening) }
     var showRest by remember { mutableStateOf(!opening) }
     val introScope = rememberCoroutineScope()
@@ -139,7 +143,7 @@ fun LandingScreen(
 
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             Spacer(modifier = Modifier.weight(1f))
-            BrandingSection(introProgress, restAlpha)
+            BrandingSection(logoPlan, introProgress, restAlpha)
             Spacer(modifier = Modifier.weight(1f))
             ButtonsSection(
                 onCreateAccount = onCreateAccount,
@@ -163,7 +167,8 @@ fun LandingScreen(
                 errorMessage = loginViewModel.errorMessage,
                 onContinue = { loginViewModel.quickLogin(onQuickLoginSuccess) },
                 onNotYou = {
-                    loginViewModel.dismissContinueAs()
+                    loginViewModel.notYou()
+                    logoPlan = AppPlan.FREE
                     showContinueAs = false
                 },
                 modifier = Modifier
@@ -308,14 +313,13 @@ private fun ContinueAsSection(
 }
 
 @Composable
-private fun BrandingSection(introProgress: Float, restAlpha: Float) {
+private fun BrandingSection(plan: AppPlan, introProgress: Float, restAlpha: Float) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
         // The ring and star, as on the launch screen (same images, same plan colour).
-        val (ringRes, starRes) = remember { splashLogoRes(SplashGate.plan) }
         val rootView = LocalView.current.rootView
         var logoCenterY by remember { mutableFloatStateOf(0f) }
         Box(
@@ -329,8 +333,13 @@ private fun BrandingSection(introProgress: Float, restAlpha: Float) {
                     translationY = if (logoCenterY > 0f) introProgress * (rootView.height / 2f - logoCenterY) else 0f
                 }
         ) {
-            Image(painterResource(ringRes), null, Modifier.fillMaxSize())
-            Image(painterResource(starRes), null, Modifier.fillMaxSize())
+            Crossfade(plan, animationSpec = tween(500), label = "logoPlan") { p ->
+                val (ringRes, starRes) = splashLogoRes(p)
+                Box(Modifier.fillMaxSize()) {
+                    Image(painterResource(ringRes), null, Modifier.fillMaxSize())
+                    Image(painterResource(starRes), null, Modifier.fillMaxSize())
+                }
+            }
         }
 
         Column(

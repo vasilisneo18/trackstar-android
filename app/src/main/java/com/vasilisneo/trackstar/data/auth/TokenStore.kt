@@ -96,6 +96,12 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.data.billing.BillingManager.logOut(keepPlan = hasRememberedSession)
     }
 
+    /** "Not you?": forget the remembered account, so "Continue as" isn't offered again. */
+    fun forgetRememberedAccount() {
+        prefs.edit().remove(KEY_LAST_EMAIL).remove(KEY_REFRESH).apply()
+        AuthTokenHolder.refreshToken = null
+    }
+
     /** Full wipe including cached credentials — for Close Account / "Not you?". */
     fun clearAll() {
         prefs.edit().clear().apply()

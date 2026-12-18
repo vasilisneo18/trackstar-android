@@ -105,14 +105,18 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** "Not you?" — mirrors iOS: only dismisses the card for this appearance of Landing.
-     *  Does NOT clear the cached credentials (iOS's "Not you?" never touches Keychain
-     *  either) — the card reappears next time Landing is (re)shown, e.g. after pushing
-     *  Login and navigating back. Cached credentials are only actually wiped by logging
-     *  in as someone else (overwrites them) or Close Account (tokenStore.clearAll()). */
+    /** Swiping the card away: hides it for this appearance of Landing; it's offered again
+     *  next time Landing is shown. */
     fun dismissContinueAs() {
         cachedEmail = null
-        com.vasilisneo.trackstar.data.billing.BillingManager.forgetLastKnownPlan()   // launch logo back to Free
+    }
+
+    /** "Not you?" — mirrors iOS: forgets the remembered account (the card isn't offered again)
+     *  and its plan, so the launch logo goes back to Free. */
+    fun notYou() {
+        cachedEmail = null
+        tokenStore.forgetRememberedAccount()
+        com.vasilisneo.trackstar.data.billing.BillingManager.forgetLastKnownPlan()
     }
 
     /** Sign in with Google: launch the account chooser, then exchange the Google ID token for our
