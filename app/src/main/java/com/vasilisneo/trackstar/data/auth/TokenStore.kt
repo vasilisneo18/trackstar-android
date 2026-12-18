@@ -93,7 +93,7 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.data.tests.TestStore.reset()
         com.vasilisneo.trackstar.data.activity.RouteStore.reset()
         // Detach the RevenueCat customer so the next sign-in starts clean (mirrors iOS logout).
-        com.vasilisneo.trackstar.data.billing.BillingManager.logOut()
+        com.vasilisneo.trackstar.data.billing.BillingManager.logOut(keepPlan = hasRememberedSession)
     }
 
     /** Full wipe including cached credentials — for Close Account / "Not you?". */

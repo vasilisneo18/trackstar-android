@@ -123,10 +123,14 @@ object BillingManager {
     var planAtLogOut: AppPlan = AppPlan.FREE
         private set
 
+    /** Clears the remembered plan, so the launch logo goes back to the Free colour. */
+    fun forgetLastKnownPlan() { prefs?.edit()?.remove("lastKnownPlan")?.apply() }
+
     // On sign-out, detach so the next user starts anonymous.
-    fun logOut() {
+    // keepPlan: the account is still offered as "Continue as", so the launch logo keeps its colour.
+    fun logOut(keepPlan: Boolean = false) {
         planAtLogOut = lastKnownPlan
-        prefs?.edit()?.remove("lastKnownPlan")?.apply()
+        if (!keepPlan) forgetLastKnownPlan()
         if (!isConfigured) return
         scope.launch {
             runCatching { Purchases.sharedInstance.awaitLogOut() }
@@ -156,7 +160,8 @@ object BillingManager {
     private fun applyCustomerInfo(info: CustomerInfo) {
         val plan = demoPlan ?: planFrom(info)
         _currentPlan.value = plan
-        prefs?.edit()?.putString("lastKnownPlan", plan.name)?.apply()
+        // Signed out (anonymous), keep the last account's plan: the launch logo keeps its colour.
+        if (!Purchases.sharedInstance.isAnonymous) prefs?.edit()?.putString("lastKnownPlan", plan.name)?.apply()
         _managementUrl.value = info.managementURL?.toString()
         _currentPlanExpiry.value = plan.entitlementId?.let { info.getExpirationDateForEntitlement(it) }
     }

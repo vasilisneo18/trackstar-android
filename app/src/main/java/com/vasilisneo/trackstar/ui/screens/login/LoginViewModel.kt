@@ -112,6 +112,7 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
      *  in as someone else (overwrites them) or Close Account (tokenStore.clearAll()). */
     fun dismissContinueAs() {
         cachedEmail = null
+        com.vasilisneo.trackstar.data.billing.BillingManager.forgetLastKnownPlan()   // launch logo back to Free
     }
 
     /** Sign in with Google: launch the account chooser, then exchange the Google ID token for our
