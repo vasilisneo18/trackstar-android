@@ -80,19 +80,19 @@ fun LaunchSplash(fadeIn: Boolean = false) {
         // Past the first busy frames, so the ring isn't half drawn before it's seen.
         repeat(2) { withFrameNanos { } }
         if (fadeIn) launch { alpha.animateTo(1f, tween(200)) }
-        launch { ring.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+        launch { ring.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
         // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
-        launch { delay(320); starAlpha.animateTo(1f, tween(150)) }
-        launch { delay(320); starScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
-        launch { delay(320); starAngle.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
-        delay(1150)
+        launch { delay(550); starAlpha.animateTo(1f, tween(200)) }
+        launch { delay(550); starScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+        launch { delay(550); starAngle.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+        delay(1700)
         val handoff = SplashGate.handoff
         SplashGate.handoff = null
         SplashGate.showing = false
         if (handoff != null) {
             // The welcome screen has the logo in the same place: just fade, it takes it from here.
             handoff()
-            alpha.animateTo(0f, tween(200))
+            alpha.animateTo(0f, tween(300))
         } else {
             launch { scale.animateTo(1.08f, tween(350, easing = FastOutLinearInEasing)) }
             alpha.animateTo(0f, tween(350, easing = FastOutLinearInEasing))

@@ -106,13 +106,13 @@ fun LandingScreen(
     val introScope = rememberCoroutineScope()
     DisposableEffect(Unit) {
         if (opening) SplashGate.handoff = {
-            introScope.launch { delay(150); intro = false }
-            introScope.launch { delay(350); showRest = true }
+            introScope.launch { delay(200); intro = false }
+            introScope.launch { delay(550); showRest = true }
         }
         onDispose { SplashGate.handoff = null }
     }
-    val introProgress by animateFloatAsState(if (intro) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "intro")
-    val restAlpha by animateFloatAsState(if (showRest) 1f else 0f, tween(450), label = "rest")
+    val introProgress by animateFloatAsState(if (intro) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessVeryLow), label = "intro")
+    val restAlpha by animateFloatAsState(if (showRest) 1f else 0f, tween(600), label = "rest")
 
     // Mirrors InitialView: showContinueAs starts false and flips true 0.25s after the
     // cached email becomes available, so the card slides up over the buttons rather than
@@ -122,7 +122,7 @@ fun LandingScreen(
     LaunchedEffect(cachedEmail) {
         if (cachedEmail != null) {
             // After the logo has moved into place, when the app is opening.
-            delay(if (opening) 2000 else 250)
+            delay(if (opening) 2800 else 250)
             dragOffset.snapTo(0f)
             showContinueAs = true
         } else {

@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
         content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val elapsed = android.os.SystemClock.uptimeMillis() - started
-                val done = (com.vasilisneo.trackstar.ui.components.SplashGate.ready && elapsed >= 1300) || elapsed >= 3000
+                val done = (com.vasilisneo.trackstar.ui.components.SplashGate.ready && elapsed >= 2300) || elapsed >= 3500
                 if (done) content.viewTreeObserver.removeOnPreDrawListener(this)
                 else content.postInvalidateOnAnimation()   // check again next frame
                 return done
@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             if (handoff != null) {
                 // The welcome screen has the logo in the same place: just fade, it takes it from here.
                 handoff()
-                view.animate().alpha(0f).setDuration(200).withEndAction { view.remove() }.start()
+                view.animate().alpha(0f).setDuration(300).withEndAction { view.remove() }.start()
             } else {
                 view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(350)
                     .setInterpolator(android.view.animation.AccelerateInterpolator())
