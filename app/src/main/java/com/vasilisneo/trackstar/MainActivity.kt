@@ -124,6 +124,11 @@ class MainActivity : ComponentActivity() {
     @androidx.annotation.RequiresApi(31)
     private fun holdLaunchScreen() {
         val started = android.os.SystemClock.uptimeMillis()
+        // The logo showing now is the one picked on the last launch (always the white one on 12).
+        com.vasilisneo.trackstar.ui.components.SplashGate.plan =
+            if (android.os.Build.VERSION.SDK_INT >= 33) com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan
+            else com.vasilisneo.trackstar.data.billing.AppPlan.FREE
+        com.vasilisneo.trackstar.ui.components.SplashGate.showing = true
         val content = findViewById<android.view.View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
@@ -135,9 +140,19 @@ class MainActivity : ComponentActivity() {
             }
         })
         splashScreen.setOnExitAnimationListener { view ->
-            view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(350)
-                .setInterpolator(android.view.animation.AccelerateInterpolator())
-                .withEndAction { view.remove() }.start()
+            val gate = com.vasilisneo.trackstar.ui.components.SplashGate
+            gate.showing = false
+            val handoff = gate.handoff
+            gate.handoff = null
+            if (handoff != null) {
+                // The welcome screen has the logo in the same place: just fade, it takes it from here.
+                handoff()
+                view.animate().alpha(0f).setDuration(200).withEndAction { view.remove() }.start()
+            } else {
+                view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(350)
+                    .setInterpolator(android.view.animation.AccelerateInterpolator())
+                    .withEndAction { view.remove() }.start()
+            }
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             splashScreen.setSplashScreenTheme(when (com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan) {

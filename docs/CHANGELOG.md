@@ -38,6 +38,9 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 ### Changed
 - Launch splash: just the logo, animated — the ring draws round, then the star springs out of
   the middle, in the plan's colour.
+- Welcome screen: the ring and star logo replaces the weightlifter; opening the app signed out
+  (Android 12+), the launch logo glides up into place and the title and buttons fade in
+  (SplashGate.handoff). The launch animation now waits for the app-open zoom and draws slower.
 - Coach athlete profile redesigned (header, stats, capsule stepper, note cards).
 - The Cardio card is now called Indoor; Choose a machine is a sheet with an X, collapsing
   title and machine tiles.

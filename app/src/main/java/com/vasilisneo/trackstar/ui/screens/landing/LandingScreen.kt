@@ -6,6 +6,18 @@ package com.vasilisneo.trackstar.ui.screens.landing
 // "Continue as" quick-login card for one-tap re-login.
 
 import com.vasilisneo.trackstar.ui.components.LoadingLabel
+import com.vasilisneo.trackstar.ui.components.SplashGate
+import com.vasilisneo.trackstar.ui.components.splashLogoRes
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -86,6 +98,22 @@ fun LandingScreen(
     LaunchedEffect(Unit) { loginViewModel.refreshCachedEmail() }
     val cachedEmail = loginViewModel.cachedEmail
 
+    // Opening the app: the logo starts where the launch screen left it (centred, at its size) with
+    // the rest hidden, then moves up into place as the title and buttons come in. iOS: LandingView.
+    val opening = remember { SplashGate.showing }
+    var intro by remember { mutableStateOf(opening) }
+    var showRest by remember { mutableStateOf(!opening) }
+    val introScope = rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        if (opening) SplashGate.handoff = {
+            introScope.launch { delay(150); intro = false }
+            introScope.launch { delay(350); showRest = true }
+        }
+        onDispose { SplashGate.handoff = null }
+    }
+    val introProgress by animateFloatAsState(if (intro) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "intro")
+    val restAlpha by animateFloatAsState(if (showRest) 1f else 0f, tween(450), label = "rest")
+
     // Mirrors InitialView: showContinueAs starts false and flips true 0.25s after the
     // cached email becomes available, so the card slides up over the buttons rather than
     // swapping them out — the branding section never reflows.
@@ -93,7 +121,8 @@ fun LandingScreen(
     val dragOffset = remember { Animatable(0f) }
     LaunchedEffect(cachedEmail) {
         if (cachedEmail != null) {
-            delay(250)
+            // After the logo has moved into place, when the app is opening.
+            delay(if (opening) 2000 else 250)
             dragOffset.snapTo(0f)
             showContinueAs = true
         } else {
@@ -110,12 +139,15 @@ fun LandingScreen(
 
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             Spacer(modifier = Modifier.weight(1f))
-            BrandingSection()
+            BrandingSection(introProgress, restAlpha)
             Spacer(modifier = Modifier.weight(1f))
             ButtonsSection(
                 onCreateAccount = onCreateAccount,
                 onLogin = onLogin,
-                modifier = Modifier.alpha(if (showContinueAs) 0f else 1f),
+                modifier = Modifier.graphicsLayer {
+                    alpha = if (showContinueAs) 0f else restAlpha
+                    translationY = (1f - restAlpha) * 24.dp.toPx()
+                },
             )
         }
 
@@ -276,52 +308,53 @@ private fun ContinueAsSection(
 }
 
 @Composable
-private fun BrandingSection() {
+private fun BrandingSection(introProgress: Float, restAlpha: Float) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(130.dp)
-                    .clip(CircleShape)
-                    .background(LandingAccent.copy(alpha = 0.08f))
-            )
-            Box(
-                modifier = Modifier
-                    .size(94.dp)
-                    .clip(CircleShape)
-                    .background(LandingAccent.copy(alpha = 0.13f))
-            )
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(LandingAccent.copy(alpha = 0.18f))
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_workout_figure),
-                contentDescription = null,
-                tint = LandingAccent,
-                modifier = Modifier.size(38.dp)
-            )
+        // The ring and star, as on the launch screen (same images, same plan colour).
+        val (ringRes, starRes) = remember { splashLogoRes(SplashGate.plan) }
+        val rootView = LocalView.current.rootView
+        var logoCenterY by remember { mutableFloatStateOf(0f) }
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .onGloballyPositioned { logoCenterY = it.boundsInWindow().center.y }
+                // Intro: centred in the screen at the launch screen's size (120).
+                .graphicsLayer {
+                    val scale = 1f + introProgress * (120f / 96f - 1f)
+                    scaleX = scale; scaleY = scale
+                    translationY = if (logoCenterY > 0f) introProgress * (rootView.height / 2f - logoCenterY) else 0f
+                }
+        ) {
+            Image(painterResource(ringRes), null, Modifier.fillMaxSize())
+            Image(painterResource(starRes), null, Modifier.fillMaxSize())
         }
 
-        Text(
-            text = "Trackstar",
-            fontSize = 42.sp,
-            fontWeight = FontWeight.Black,
-            color = Color.White
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.graphicsLayer {
+                alpha = restAlpha
+                translationY = (1f - restAlpha) * 12.dp.toPx()
+            }
+        ) {
+            Text(
+                text = "Trackstar",
+                fontSize = 42.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White
+            )
 
-        Text(
-            text = "Your personal training companion",
-            fontSize = 16.sp,
-            color = Color.White.copy(alpha = 0.4f),
-            textAlign = TextAlign.Center
-        )
+            Text(
+                text = "Your personal training companion",
+                fontSize = 16.sp,
+                color = Color.White.copy(alpha = 0.4f),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

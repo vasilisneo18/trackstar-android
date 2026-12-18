@@ -46,6 +46,21 @@ object SplashGate {
     @Volatile var ready = false
         private set
     fun markReady() { ready = true }
+
+    /** Android 12+: the system launch screen is up, showing [plan]'s logo. */
+    @Volatile var showing = false
+    @Volatile var plan = AppPlan.FREE
+    /** Set by the welcome screen while the launch screen is up: it has the same logo in the same
+     *  place, so when the launch screen goes it just fades and the welcome screen moves the logo on. */
+    @Volatile var handoff: (() -> Unit)? = null
+}
+
+/** The launch screen's ring and star images for a plan. */
+fun splashLogoRes(plan: AppPlan): Pair<Int, Int> = when (plan) {
+    AppPlan.FREE -> R.drawable.splash_ring_free to R.drawable.splash_star_free
+    AppPlan.BRONZE -> R.drawable.splash_ring_bronze to R.drawable.splash_star_bronze
+    AppPlan.SILVER -> R.drawable.splash_ring_silver to R.drawable.splash_star_silver
+    AppPlan.GOLD -> R.drawable.splash_ring_gold to R.drawable.splash_star_gold
 }
 
 @Composable
@@ -73,9 +88,7 @@ fun LaunchSplash() {
         alpha.animateTo(0f, tween(350, easing = FastOutLinearInEasing))
         shown = false
     }
-    val tier = when (plan) { AppPlan.FREE -> 0; AppPlan.BRONZE -> 1; AppPlan.SILVER -> 2; AppPlan.GOLD -> 3 }
-    val ringRes = listOf(R.drawable.splash_ring_free, R.drawable.splash_ring_bronze, R.drawable.splash_ring_silver, R.drawable.splash_ring_gold)[tier]
-    val starRes = listOf(R.drawable.splash_star_free, R.drawable.splash_star_bronze, R.drawable.splash_star_silver, R.drawable.splash_star_gold)[tier]
+    val (ringRes, starRes) = splashLogoRes(plan)
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }.background(TrackstarBackground), contentAlignment = Alignment.Center) {
         Box(Modifier.size(120.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }, contentAlignment = Alignment.Center) {
             Image(painterResource(ringRes), null, Modifier.fillMaxSize()
