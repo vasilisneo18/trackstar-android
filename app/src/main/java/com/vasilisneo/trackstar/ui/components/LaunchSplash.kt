@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -53,6 +54,11 @@ fun LaunchSplash() {
     val starAngle = remember { Animatable(-72f) }
     val starAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        // Start once the app is on screen and past its first busy frames: Android's own launch
+        // screen fades out over the first few hundred ms, and the first frames of Home can stall
+        // the main thread — started straight away, the ring had finished before anyone saw it.
+        repeat(3) { withFrameNanos { } }
+        delay(250)
         launch { ring.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
         launch { delay(320); starAlpha.animateTo(1f, tween(150)) }

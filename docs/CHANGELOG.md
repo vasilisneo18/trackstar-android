@@ -43,6 +43,11 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
   title and machine tiles.
 - My Coach sharing screen matches iOS (icons beside the titles).
 ### Fixed
+- Photos from the camera or the library couldn't be read (CommunityStore.jpeg treated the
+  bounds-only decode's null as "can't open"): share-on-a-photo, community post photos, diet
+  import from a photo and the booking cover all failed. Fixed.
+- Launch splash: the animation starts once the app is on screen (after Android's own launch
+  screen and Home's first frames), so it's seen on a real phone.
 - Devices: reinstalling the app no longer lists the phone twice (the device id now survives
   reinstalls).
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;
