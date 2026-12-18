@@ -1,9 +1,20 @@
 <resources>
-    <!-- Android 12+ draws a system splash with the app icon; keep it to the plain dark background, and
-         LaunchSplash draws "Trackstar" in the plan's colour over the app (like iOS). -->
+    <!-- Android 12+ launch screen: the dark background with the logo animating in (ring, then star),
+         in the plan's colour — MainActivity picks the plan's theme for the next launch
+         (setSplashScreenTheme, Android 13+) and holds it until Home has loaded. iOS: LaunchSplash. -->
     <style name="Theme.Trackstar" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/trackstar_background</item>
         <item name="android:windowSplashScreenBackground">@color/trackstar_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_free</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.Trackstar.SplashBronze">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_bronze</item>
+    </style>
+    <style name="Theme.Trackstar.SplashSilver">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_silver</item>
+    </style>
+    <style name="Theme.Trackstar.SplashGold">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo_gold</item>
     </style>
 </resources>

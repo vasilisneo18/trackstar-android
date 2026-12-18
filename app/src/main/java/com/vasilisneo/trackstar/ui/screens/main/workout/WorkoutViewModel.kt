@@ -299,6 +299,8 @@ class WorkoutViewModel(
             }
             if (completedSessions.isEmpty()) sessionRepository.cachedSessions()?.let { completedSessions = it }
             isLoading = weekSessions.isEmpty()
+            // The cached week is on screen: the launch screen can go (else after the fetch, below).
+            if (!isLoading) com.vasilisneo.trackstar.ui.components.SplashGate.markReady()
             when (val result = planRepository.getPlan(weekId)) {
                 is ApiResult.Success -> { weekSessions = result.data; loadedWeekId = weekId }
                 is ApiResult.Error -> Unit // keep stale data on failure
@@ -308,6 +310,7 @@ class WorkoutViewModel(
                 is ApiResult.Error -> Unit
             }
             isLoading = false
+            com.vasilisneo.trackstar.ui.components.SplashGate.markReady()
         }
         // Notes load independently — best-effort previews, never block the workout view.
         viewModelScope.launch {

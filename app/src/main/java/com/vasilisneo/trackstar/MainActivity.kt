@@ -115,6 +115,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Android 12+: the system launch screen plays the logo animation (splash_logo_*.xml) the moment
+     * the app is tapped. Keep it up until the animation has played and Home has something to show
+     * (SplashGate, at most 3 s), then fade it out with a slight zoom, like iOS. Also picks the plan's
+     * logo for the next launch (Android 13+; 12 always shows the white one).
+     */
+    @androidx.annotation.RequiresApi(31)
+    private fun holdLaunchScreen() {
+        val started = android.os.SystemClock.uptimeMillis()
+        val content = findViewById<android.view.View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val elapsed = android.os.SystemClock.uptimeMillis() - started
+                val done = (com.vasilisneo.trackstar.ui.components.SplashGate.ready && elapsed >= 850) || elapsed >= 3000
+                if (done) content.viewTreeObserver.removeOnPreDrawListener(this)
+                else content.postInvalidateOnAnimation()   // check again next frame
+                return done
+            }
+        })
+        splashScreen.setOnExitAnimationListener { view ->
+            view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(350)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction { view.remove() }.start()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            splashScreen.setSplashScreenTheme(when (com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan) {
+                com.vasilisneo.trackstar.data.billing.AppPlan.FREE -> R.style.Theme_Trackstar
+                com.vasilisneo.trackstar.data.billing.AppPlan.BRONZE -> R.style.Theme_Trackstar_SplashBronze
+                com.vasilisneo.trackstar.data.billing.AppPlan.SILVER -> R.style.Theme_Trackstar_SplashSilver
+                com.vasilisneo.trackstar.data.billing.AppPlan.GOLD -> R.style.Theme_Trackstar_SplashGold
+            })
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -130,6 +164,9 @@ class MainActivity : ComponentActivity() {
         // app (mirrors MasterCoordinator.start() on iOS), otherwise start at Landing.
         val startDestination = if (TokenStore(this).isLoggedIn) "main" else "landing"
         val activityDemo = if (BuildConfig.DEBUG) intent.getStringExtra("activityDemo") else null
+        // Nothing to wait for on the landing page or in a debug demo.
+        if (startDestination != "main" || activityDemo != null) com.vasilisneo.trackstar.ui.components.SplashGate.markReady()
+        if (android.os.Build.VERSION.SDK_INT >= 31) holdLaunchScreen()
         // Debug: store screenshots force a plan (GOLD for the coach tab) on the demo accounts.
         if (BuildConfig.DEBUG) intent.getStringExtra("demoPlan")?.let { com.vasilisneo.trackstar.data.billing.BillingManager.forceDemoPlan(it) }
         // Debug: the demo workout inside the real app (minimize / mini-bar / discard checks).
@@ -803,8 +840,9 @@ class MainActivity : ComponentActivity() {
                             else -> androidx.compose.runtime.LaunchedEffect(tap) { pendingBooking.value = null }
                         }
                     }
-                    // "Trackstar" in the plan's colour as the app opens (cold start only).
-                    if (savedInstanceState == null) com.vasilisneo.trackstar.ui.components.LaunchSplash()
+                    // The logo in the plan's colour as the app opens (cold start only). Android 12+ shows it
+                    // in the system launch screen instead (holdLaunchScreen).
+                    if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT < 31) com.vasilisneo.trackstar.ui.components.LaunchSplash()
                   }
                 }
             }

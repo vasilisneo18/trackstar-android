@@ -2,8 +2,8 @@ package com.vasilisneo.trackstar.ui.components
 
 // The logo (ring and star) in the colour of the account's plan, shown as the app opens: the ring
 // draws itself round, then the star springs out of the middle; then it fades away over the app.
-// The system splash is just the dark background (themes.xml, v31), so the logo is drawn here.
-// iOS: LaunchSplash.swift.
+// Android 12+ plays this in the system launch screen (splash_logo_*.xml, held by MainActivity until
+// SplashGate is ready); LaunchSplash draws it in Compose only on older versions. iOS: LaunchSplash.swift.
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -41,6 +41,13 @@ import com.vasilisneo.trackstar.ui.theme.TrackstarBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Home has something to show (its cached or freshly loaded week): the launch screen may go. */
+object SplashGate {
+    @Volatile var ready = false
+        private set
+    fun markReady() { ready = true }
+}
+
 @Composable
 fun LaunchSplash() {
     var shown by remember { mutableStateOf(true) }
@@ -54,11 +61,8 @@ fun LaunchSplash() {
     val starAngle = remember { Animatable(-72f) }
     val starAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        // Start once the app is on screen and past its first busy frames: Android's own launch
-        // screen fades out over the first few hundred ms, and the first frames of Home can stall
-        // the main thread — started straight away, the ring had finished before anyone saw it.
-        repeat(3) { withFrameNanos { } }
-        delay(250)
+        // Past the first busy frames, so the ring isn't half drawn before it's seen.
+        repeat(2) { withFrameNanos { } }
         launch { ring.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         // The star comes out as the ring closes: a quick fade, a spring with a little overshoot.
         launch { delay(320); starAlpha.animateTo(1f, tween(150)) }
@@ -80,7 +84,7 @@ fun LaunchSplash() {
                 .drawWithContent {
                     drawContent()
                     // Cut away the part the sweep hasn't reached yet.
-                    drawArc(Color.Black, startAngle = -90f + 360f * ring.value, sweepAngle = 360f * (1f - ring.value) + 0.1f,
+                    if (ring.value < 1f) drawArc(Color.Black, startAngle = -90f + 360f * ring.value, sweepAngle = 360f * (1f - ring.value),
                         useCenter = true, topLeft = Offset(-size.width, -size.height), size = Size(size.width * 3, size.height * 3),
                         blendMode = BlendMode.DstOut)
                     if (ring.value <= 0f) drawRect(Color.Black, blendMode = BlendMode.DstOut)

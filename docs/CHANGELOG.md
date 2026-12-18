@@ -46,8 +46,10 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 - Photos from the camera or the library couldn't be read (CommunityStore.jpeg treated the
   bounds-only decode's null as "can't open"): share-on-a-photo, community post photos, diet
   import from a photo and the booking cover all failed. Fixed.
-- Launch splash: the animation starts once the app is on screen (after Android's own launch
-  screen and Home's first frames), so it's seen on a real phone.
+- Launch screen (Android 12+): the animated logo (ring, then star) is now Android's own launch
+  screen (splash_logo_*.xml), so it shows the moment the app is tapped; it stays until Home has
+  something to show (at most 3 s) and fades out with a slight zoom. The plan's colour is set for
+  the next launch (Android 13+). The ring now closes completely. Android 8–11 keep the drawn one.
 - Devices: reinstalling the app no longer lists the phone twice (the device id now survives
   reinstalls).
 - QR code (Profile / My Coach): a double tap opened it twice, so the X seemed not to close it;

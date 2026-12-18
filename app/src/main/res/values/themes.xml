@@ -4,4 +4,9 @@
     <style name="Theme.Trackstar" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/trackstar_background</item>
     </style>
+    <!-- The plan launch-screen themes (their logos are in values-v31); declared here too so the names
+         resolve on every version. -->
+    <style name="Theme.Trackstar.SplashBronze" />
+    <style name="Theme.Trackstar.SplashSilver" />
+    <style name="Theme.Trackstar.SplashGold" />
 </resources>
