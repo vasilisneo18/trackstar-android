@@ -12,15 +12,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
@@ -147,8 +138,9 @@ fun LandingScreen(
         AuthBackground(glowOffsetY = (-180).dp)
 
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-            BrandingSection(introProgress, restAlpha, Modifier.padding(top = 20.dp))
-            Carousel(Modifier.weight(1f).padding(top = 24.dp, bottom = 20.dp).graphicsLayer { alpha = restAlpha })
+            Spacer(modifier = Modifier.weight(1f))
+            BrandingSection(introProgress, restAlpha)
+            Spacer(modifier = Modifier.weight(1f))
             ButtonsSection(
                 onCreateAccount = onCreateAccount,
                 onLogin = onLogin,
@@ -316,11 +308,11 @@ private fun ContinueAsSection(
 }
 
 @Composable
-private fun BrandingSection(introProgress: Float, restAlpha: Float, modifier: Modifier = Modifier) {
+private fun BrandingSection(introProgress: Float, restAlpha: Float) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
         // The ring and star, as on the launch screen (same images, same plan colour).
         val (ringRes, starRes) = remember { splashLogoRes(SplashGate.plan) }
@@ -328,11 +320,11 @@ private fun BrandingSection(introProgress: Float, restAlpha: Float, modifier: Mo
         var logoCenterY by remember { mutableFloatStateOf(0f) }
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(96.dp)
                 .onGloballyPositioned { logoCenterY = it.boundsInWindow().center.y }
                 // Intro: centred in the screen at the launch screen's size (120).
                 .graphicsLayer {
-                    val scale = 1f + introProgress * (120f / 72f - 1f)
+                    val scale = 1f + introProgress * (120f / 96f - 1f)
                     scaleX = scale; scaleY = scale
                     translationY = if (logoCenterY > 0f) introProgress * (rootView.height / 2f - logoCenterY) else 0f
                 }
@@ -341,16 +333,28 @@ private fun BrandingSection(introProgress: Float, restAlpha: Float, modifier: Mo
             Image(painterResource(starRes), null, Modifier.fillMaxSize())
         }
 
-        Text(
-            text = "Trackstar",
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Black,
-            color = Color.White,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.graphicsLayer {
                 alpha = restAlpha
                 translationY = (1f - restAlpha) * 12.dp.toPx()
             }
-        )
+        ) {
+            Text(
+                text = "Trackstar",
+                fontSize = 42.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White
+            )
+
+            Text(
+                text = "Your personal training companion",
+                fontSize = 16.sp,
+                color = Color.White.copy(alpha = 0.4f),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -387,61 +391,5 @@ private fun ButtonsSection(onCreateAccount: () -> Unit, onLogin: () -> Unit, mod
         ) {
             Text("Log in", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
-    }
-}
-
-/** What the app does: real screens that swipe by on their own. iOS: LandingView.slides. */
-private class Slide(val image: Int, val title: String, val text: String)
-private val Slides = listOf(
-    Slide(R.drawable.welcome_1, "Plan your week", "Your sessions and your day at a glance"),
-    Slide(R.drawable.welcome_2, "Log every set", "Weights, reps and rest timers as you train"),
-    Slide(R.drawable.welcome_3, "Record your activities", "Runs, rides, hikes and ski days on the map"),
-    Slide(R.drawable.welcome_4, "Track diet and weight", "Meals, macros and your progress over time"),
-)
-
-@Composable
-private fun Carousel(modifier: Modifier = Modifier) {
-    val pager = rememberPagerState { Slides.size }
-    // Next slide every 4 s; swiping restarts the wait.
-    LaunchedEffect(pager.settledPage) {
-        delay(4000)
-        pager.animateScrollToPage((pager.settledPage + 1) % Slides.size, animationSpec = tween(500))
-    }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlideView(Slides[i]) }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(Slides.size) { i ->
-                val current = i == pager.currentPage
-                val width by androidx.compose.animation.core.animateDpAsState(if (current) 18.dp else 6.dp, label = "dot")
-                Box(Modifier.size(width = width, height = 6.dp).clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (current) 0.9f else 0.25f)))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SlideView(slide: Slide) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(
-            painterResource(slide.image), null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .weight(1f)
-                .aspectRatio(0.72f, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
-                // The screen fades out at the bottom, into the caption.
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                }
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(slide.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        Text(slide.text, fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center)
     }
 }
