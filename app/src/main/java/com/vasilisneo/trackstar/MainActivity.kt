@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = { navController.popBackStack() },
                                 onLogout = {
                                     com.vasilisneo.trackstar.data.workout.ActiveWorkout.clear()
-                                    com.vasilisneo.trackstar.ui.components.SplashGate.plan = com.vasilisneo.trackstar.data.billing.BillingManager.lastKnownPlan
+                                    com.vasilisneo.trackstar.ui.components.SplashGate.plan = com.vasilisneo.trackstar.data.billing.BillingManager.planAtLogOut
                                     com.vasilisneo.trackstar.ui.components.SplashGate.showing = true
                                     logoutSplash.intValue++
                                     navController.navigate("landing") {

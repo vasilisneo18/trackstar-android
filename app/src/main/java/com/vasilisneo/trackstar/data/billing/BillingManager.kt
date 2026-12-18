@@ -119,8 +119,13 @@ object BillingManager {
         }
     }
 
+    /** The plan of the account just signed out, for the logout launch logo's colour. */
+    var planAtLogOut: AppPlan = AppPlan.FREE
+        private set
+
     // On sign-out, detach so the next user starts anonymous.
     fun logOut() {
+        planAtLogOut = lastKnownPlan
         prefs?.edit()?.remove("lastKnownPlan")?.apply()
         if (!isConfigured) return
         scope.launch {
