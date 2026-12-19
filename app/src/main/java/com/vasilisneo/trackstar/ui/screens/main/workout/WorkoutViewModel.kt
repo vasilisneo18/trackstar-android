@@ -104,9 +104,10 @@ class WorkoutViewModel(
     private val isPastDay: Boolean
         get() = selectedDate.isBefore(LocalDate.now())
 
-    /** Every session logged on the selected day (planned or not), for Home's day card. */
+    /** For Home's day card: every session done on the selected day (planned or not — a missed
+     *  one done later shows on the day it was done), and those planned for it but done another day. */
     val completedOnSelectedDay: List<WorkoutSessionResponse>
-        get() = completedSessions.filter { it.date == selectedDate.toString() }
+        get() = completedSessions.filter { it.doneDate() == selectedDate || it.date == selectedDate.toString() }
 
     val displaySessions: List<SessionDisplay>
         get() {

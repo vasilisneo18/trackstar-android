@@ -61,6 +61,26 @@ sealed class DayDoneItem {
     }
 }
 
+/** The day a session was done (from its completion time; its `date` is the day it was planned for). */
+fun WorkoutSessionResponse.doneDate(): java.time.LocalDate? {
+    val epoch = sessionData?.completedAt?.toLong() ?: 0L
+    if (epoch > 1_577_836_800L) return java.time.Instant.ofEpochSecond(epoch).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    return date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+}
+
+/** A session done on another day than planned: "Planned for Friday" on the day it was done,
+ *  "Done Saturday" on the day it was planned for. iOS: DayDoneCard.movedNote. */
+fun WorkoutSessionResponse.movedNote(day: java.time.LocalDate): String? {
+    val planned = date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return null
+    val done = doneDate() ?: return null
+    if (planned == done) return null
+    val doneHere = done == day
+    val other = if (doneHere) planned else done
+    val apart = kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(other, day))
+    val name = other.format(java.time.format.DateTimeFormatter.ofPattern(if (apart < 7) "EEEE" else "EEEE d MMM", java.util.Locale.getDefault()))
+    return if (doneHere) trf("Planned for %s", name) else trf("Done %s", name)
+}
+
 private val CardFill = Color.White.copy(alpha = 0.06f)
 private val DoneGreen = Color(0xFF34C759)
 
@@ -72,6 +92,7 @@ private val DoneGreen = Color(0xFF34C759)
 @Composable
 fun DayDoneCard(
     items: List<DayDoneItem>,
+    day: java.time.LocalDate,
     title: String,
     onOpenWorkout: (WorkoutSessionResponse) -> Unit,
     onOpenActivity: (RecordedActivity) -> Unit,
@@ -90,7 +111,7 @@ fun DayDoneCard(
             when (val item = list[page]) {
                 is DayDoneItem.Activity ->
                     com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselPage(item.activity, onOpenActivity)
-                is DayDoneItem.Workout -> WorkoutPage(item.session) { onOpenWorkout(item.session) }
+                is DayDoneItem.Workout -> WorkoutPage(item.session, item.session.movedNote(day)) { onOpenWorkout(item.session) }
             }
         }
         if (list.size > 1) {
@@ -105,7 +126,7 @@ fun DayDoneCard(
 
 /** Title and start time, then time / sets / exercises, then the exercises where an activity has its map. */
 @Composable
-private fun WorkoutPage(session: WorkoutSessionResponse, onOpen: () -> Unit) {
+private fun WorkoutPage(session: WorkoutSessionResponse, note: String?, onOpen: () -> Unit) {
     val data = session.sessionData
     val exercises = data?.exercises.orEmpty()
     val total = exercises.sumOf { it.sets.size }
@@ -125,9 +146,17 @@ private fun WorkoutPage(session: WorkoutSessionResponse, onOpen: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 androidx.compose.material3.Text(data?.title?.trim()?.ifEmpty { null } ?: tr("Workout"), fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (start > 0) androidx.compose.material3.Text(java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault())
-                    .format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)),
-                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                if (start > 0) androidx.compose.material3.Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)))
+                        if (note != null) {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFFF9500).copy(alpha = 0.8f)))
+                            append(" · $note")
+                            pop()
+                        }
+                    },
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.3f),

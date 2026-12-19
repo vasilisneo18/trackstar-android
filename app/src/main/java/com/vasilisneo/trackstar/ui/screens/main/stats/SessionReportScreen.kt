@@ -101,6 +101,16 @@ fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, on
                 if (title.isNotEmpty()) androidx.compose.material3.Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(completedAt, fontSize = 13.sp, color = Color.White.copy(alpha = 0.4f))
+                // Done on another day than planned, as on iOS.
+                val plannedNote = remember(session) {
+                    val planned = session.date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    val epoch = session.sessionData?.completedAt?.toLong() ?: 0L
+                    val done = if (epoch > 1_577_836_800L) Instant.ofEpochSecond(epoch).atZone(ZoneId.systemDefault()).toLocalDate() else null
+                    if (planned != null && done != null && planned != done)
+                        trf("Planned for %s", planned.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.getDefault())))
+                    else null
+                }
+                plannedNote?.let { androidx.compose.material3.Text(it, fontSize = 12.sp, color = Color(0xFFFF9500).copy(alpha = 0.75f)) }
             }
 
             // Stat cards

@@ -399,18 +399,38 @@ fun WorkoutScreen(
         HomeWidget.Activities -> Unit
     }
 
+    // Days the Plan session card was closed on (yyyy-MM-dd, comma-separated) — hidden for that day only.
+    var hiddenPlanDays by remember { mutableStateOf(activityPrefs.getString("hiddenPlanPromptDays", "").orEmpty()) }
+    val planPromptHidden = selectedDate.toString() in hiddenPlanDays.split(",")
+    val hidePlanPrompt = {
+        val todayKey = LocalDate.now().toString()
+        val days = hiddenPlanDays.split(",").filter { it.isNotEmpty() && it >= todayKey } + selectedDate.toString()
+        hiddenPlanDays = days.joinToString(",")
+        activityPrefs.edit().putString("hiddenPlanPromptDays", hiddenPlanDays).apply()
+    }
+
     // The day's workout — planned / completed / missed sessions, or the Plan session prompt.
     val workoutSection: @Composable (openMenu: () -> Unit) -> Unit = { openMenu ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (workoutCards.isEmpty()) {
                 if (isPast) { if (pastDayIsEmpty()) NoDataForDay() }
-                else if (!dayWorkoutDone) PlanSessionCard(
-                    lastWeek = viewModel.lastWeekSessions,
-                    weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
-                    onPlan = onScheduleWorkout,
-                    onCopyLastWeek = { viewModel.copyLastWeekPlan() },
-                    onLongPress = openMenu,
-                )
+                else if (!dayWorkoutDone && !planPromptHidden) Box {
+                    PlanSessionCard(
+                        lastWeek = viewModel.lastWeekSessions,
+                        weekdayName = selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+                        onPlan = onScheduleWorkout,
+                        onCopyLastWeek = { viewModel.copyLastWeekPlan() },
+                        onLongPress = openMenu,
+                    )
+                    // Close: hides the card for this day only.
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = hidePlanPrompt),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = tr("Hide"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(15.dp))
+                    }
+                }
             } else workoutCards.forEach { display ->
                 when (display) {
                     is SessionDisplay.Upcoming -> androidx.compose.runtime.key("session-${display.planned.id}") {
@@ -585,7 +605,7 @@ fun WorkoutScreen(
             if (rearranging) item(key = "rearrange-hint") { RearrangeHint() }
             // What was done on this day — logged workouts and recorded activities.
             if (!rearranging && dayDoneItems.isNotEmpty()) item(key = "day-done") {
-                DayDoneCard(dayDoneItems,
+                DayDoneCard(dayDoneItems, day = selectedDate,
                     title = if (selectedDate == today) tr("Today")
                         else selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMM", java.util.Locale.getDefault())),
                     onOpenWorkout = { reportSession = it }, onOpenActivity = { openedActivity = it })
