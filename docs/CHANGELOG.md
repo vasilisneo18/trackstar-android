@@ -38,7 +38,6 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 ### Changed
 - Notifications are asked for after signing in, once Home is up, not over the welcome screen.
 - Stats, History and exercise progress count a session on the day it was done, like Home.
-- Welcome screen: a soft glow in the medal's colour behind the logo for paid plans.
 - Choosing a photo opens the phone's gallery app (Samsung Gallery, Google Photos…), with the
   system photo picker as the fallback.
 - Home: the Plan session card has an X to hide it for that day.
