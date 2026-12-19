@@ -476,11 +476,7 @@ fun AuthCapsuleButton(
             .clickable(enabled = isEnabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (isLoading) {
-            LoadingLabel(loadingText)
-        } else {
-            Text(text, color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        }
+        LoadingSwapLabel(text, loadingText, isLoading)
     }
 }
 

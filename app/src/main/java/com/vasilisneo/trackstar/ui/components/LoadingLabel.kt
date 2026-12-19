@@ -1,6 +1,7 @@
 package com.vasilisneo.trackstar.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,34 @@ fun LoadingLabel(text: String, color: Color = Color.Black, fontSize: TextUnit = 
         }
         Spacer(Modifier.width(10.dp * p))
         Text(text, color = color, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
+/** A button label that turns into its loading state in place (LoadingSwapLabel on iOS): the circle
+ *  grows in on the left while the text changes ("Log In" → "Logging in…") — the old text fades out
+ *  before the new one fades in, so they never sit on top of each other — and the label re-centres. */
+@Composable
+fun LoadingSwapLabel(title: String, loadingTitle: String, isLoading: Boolean, color: Color = Color.Black, fontSize: TextUnit = 17.sp) {
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        if (isLoading) 1f else 0f, tween(300), label = "loading")
+    val circle = if (fontSize.value < 15f) 13.dp else 18.dp
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(circle * p).height(circle), contentAlignment = Alignment.Center) {
+            LoadingCircle(color = color, size = circle,
+                modifier = Modifier.requiredSize(circle).scale(0.3f + 0.7f * p).alpha(p))
+        }
+        Spacer(Modifier.width(10.dp * p))
+        androidx.compose.animation.AnimatedContent(
+            targetState = if (isLoading) loadingTitle else title,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(tween(150, delayMillis = 100)) togetherWith
+                    androidx.compose.animation.fadeOut(tween(100))) using
+                    androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(300) }
+            },
+            label = "loadingTitle",
+        ) { label ->
+            Text(label, color = color, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
     }
 }
 
