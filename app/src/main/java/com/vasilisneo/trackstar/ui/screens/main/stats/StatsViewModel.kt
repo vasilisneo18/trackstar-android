@@ -218,9 +218,12 @@ private fun startOfWeek(d: LocalDate): LocalDate = d.minusDays((d.dayOfWeek.valu
 
 private val isoDate = DateTimeFormatter.ISO_LOCAL_DATE
 
-// Prefer the "yyyy-MM-dd" top-level date; fall back to the epoch-seconds sessionData.date.
+// The day the session was done (stats and history count it there, like Home): its completion
+// time; else the "yyyy-MM-dd" top-level date (the day it was planned for), then sessionData.date.
 val WorkoutSessionResponse.localDate: LocalDate?
-    get() = date?.let { runCatching { LocalDate.parse(it, isoDate) }.getOrNull() }
+    get() = sessionData?.completedAt?.takeIf { it > 1_577_836_800.0 }
+        ?.let { Instant.ofEpochSecond(it.toLong()).atZone(ZoneId.systemDefault()).toLocalDate() }
+        ?: date?.let { runCatching { LocalDate.parse(it, isoDate) }.getOrNull() }
         ?: sessionData?.date?.let { Instant.ofEpochSecond(it.toLong()).atZone(ZoneId.systemDefault()).toLocalDate() }
 
 val WorkoutSessionResponse.totalSets: Int

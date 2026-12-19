@@ -8,7 +8,6 @@ package com.vasilisneo.trackstar.ui.screens.main.diet
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,7 +133,7 @@ fun ImportDietScreen(onApply: (Map<String, List<DietMeal>>) -> Unit, onClose: ()
     }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::read) }
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::read) }
+    val pickPhoto = com.vasilisneo.trackstar.ui.components.rememberPhotoPicker { read(it) }
 
     Dialog(onDismissRequest = { if (phase != Phase.Reading) onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -151,7 +150,7 @@ fun ImportDietScreen(onApply: (Map<String, List<DietMeal>>) -> Unit, onClose: ()
                 when (val p = phase) {
                     Phase.Choose -> ChooseView(error,
                         onFile = { pickFile.launch(FileTypes) },
-                        onPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                        onPhoto = { pickPhoto() })
                     Phase.Reading -> ReadingView()
                     is Phase.Done -> ResultView(p.week, onApply = { onApply(p.week) }, onAnother = { phase = Phase.Choose })
                 }

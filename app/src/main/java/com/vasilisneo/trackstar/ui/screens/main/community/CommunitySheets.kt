@@ -583,7 +583,7 @@ fun EditCommunitySheet(existing: CommunitySummary?, gate: GuidelinesGate, onSave
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val valid = name.trim().length >= 3
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) cover = uri }
+    val picker = com.vasilisneo.trackstar.ui.components.rememberPhotoPicker { cover = it }
 
     CommunitySheet(onDismiss) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -593,7 +593,7 @@ fun EditCommunitySheet(existing: CommunitySummary?, gate: GuidelinesGate, onSave
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(20.dp)).background(CardFill)
-                .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                .clickable { picker() },
                 contentAlignment = Alignment.Center) {
                 val shown: Any? = cover ?: existing?.coverUrl
                 if (shown != null) AsyncImage(model = shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

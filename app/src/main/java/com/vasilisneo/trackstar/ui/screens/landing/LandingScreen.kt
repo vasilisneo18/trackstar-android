@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.ui.draw.drawBehind
 import com.vasilisneo.trackstar.data.billing.AppPlan
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -335,7 +336,17 @@ private fun BrandingSection(plan: AppPlan, introProgress: Float, restAlpha: Floa
         ) {
             Crossfade(plan, animationSpec = tween(500), label = "logoPlan") { p ->
                 val (ringRes, starRes) = splashLogoRes(p)
-                Box(Modifier.fillMaxSize()) {
+                val glow = medalGlowColor(p)
+                Box(Modifier.fillMaxSize().drawBehind {
+                    // A paid plan: a soft halo of the medal's colour behind it.
+                    if (glow != null) drawCircle(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(glow.copy(alpha = 0.45f), glow.copy(alpha = 0.18f), Color.Transparent),
+                            center = center, radius = size.minDimension * 0.85f,
+                        ),
+                        radius = size.minDimension * 0.85f,
+                    )
+                }) {
                     Image(painterResource(ringRes), null, Modifier.fillMaxSize())
                     Image(painterResource(starRes), null, Modifier.fillMaxSize())
                 }
@@ -402,4 +413,12 @@ private fun ButtonsSection(onCreateAccount: () -> Unit, onLogin: () -> Unit, mod
             Text("Log in", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
     }
+}
+
+/** The medal colours (as on the profile button on iOS); none for Free. */
+private fun medalGlowColor(plan: AppPlan): Color? = when (plan) {
+    AppPlan.GOLD -> Color.hsv(41.4f, 0.82f, 1f)
+    AppPlan.SILVER -> Color(0xFFCCCCCC)
+    AppPlan.BRONZE -> Color(0xFFCC8033)
+    else -> null
 }

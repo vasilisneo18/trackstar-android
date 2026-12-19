@@ -4,9 +4,6 @@ package com.vasilisneo.trackstar.ui.screens.main.coach
 // booking rules, client notifications), and the same settings afterwards. iOS: BookingSetupView.
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -481,10 +478,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun BusinessFields(draft: BookingDraft, onChange: (BookingDraft) -> Unit) {
     var framing by remember { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) framing = uri
-    }
-    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val pick = com.vasilisneo.trackstar.ui.components.rememberPhotoPicker { framing = it }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

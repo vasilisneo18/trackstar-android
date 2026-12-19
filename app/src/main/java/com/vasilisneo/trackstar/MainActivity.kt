@@ -172,7 +172,6 @@ class MainActivity : ComponentActivity() {
         handleCommunityIntent(intent)
         handleTestIntent(intent)
         handleBookingIntent(intent)
-        maybeRequestNotificationPermission()
         // Apply the saved Appearance theme before the first frame so there's no midnight→theme flash.
         loadSavedTheme(this)
         // Auto-login: if a session token is already persisted, open straight into the main
@@ -299,6 +298,11 @@ class MainActivity : ComponentActivity() {
                             exitTransition = { ExitTransition.None },
                             popEnterTransition = { EnterTransition.None },
                         ) {
+                            // Signed in: ask for notifications once Home is up (not over the welcome screen).
+                            androidx.compose.runtime.LaunchedEffect(Unit) {
+                                kotlinx.coroutines.delay(1200)
+                                maybeRequestNotificationPermission()
+                            }
                             MainAppScreen(
                                 onProfileClick = { navController.navigate("profile") },
                                 onScheduleWorkout = { navController.navigate("weekly_plan") },

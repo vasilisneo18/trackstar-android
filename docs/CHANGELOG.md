@@ -36,6 +36,11 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
   Opens as a LockedSheet so dragging the route never moves the sheet. Debug:
   --es activityDemo run --es sharePhoto <file>.
 ### Changed
+- Notifications are asked for after signing in, once Home is up, not over the welcome screen.
+- Stats, History and exercise progress count a session on the day it was done, like Home.
+- Welcome screen: a soft glow in the medal's colour behind the logo for paid plans.
+- Choosing a photo opens the phone's gallery app (Samsung Gallery, Google Photos…), with the
+  system photo picker as the fallback.
 - Home: the Plan session card has an X to hide it for that day.
 - Launch splash: just the logo, animated — the ring draws round, then the star springs out of
   the middle, in the plan's colour.

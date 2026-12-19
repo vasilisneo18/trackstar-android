@@ -12,7 +12,6 @@ import android.graphics.BitmapFactory
 import android.graphics.RectF
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -150,7 +149,7 @@ fun ShareImageScreen(activity: RecordedActivity, mapCard: Bitmap?, icon: VectorP
             if (bmp != null) use(bmp) else loading = false
         }
     }
-    val library = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::load) }
+    val library = com.vasilisneo.trackstar.ui.components.rememberPhotoPicker { load(it) }
     val cameraFile = remember { File(File(context.cacheDir, "shared").apply { mkdirs() }, "camera.jpg") }
     val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cameraFile) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) load(cameraUri) }
@@ -163,7 +162,7 @@ fun ShareImageScreen(activity: RecordedActivity, mapCard: Bitmap?, icon: VectorP
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.launch(cameraUri)
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
-    fun chooseFromLibrary() = library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun chooseFromLibrary() = library()
 
     val canShare = !photoLook || (photo != null && !loading)
     fun share() {

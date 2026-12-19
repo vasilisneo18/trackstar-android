@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.vasilisneo.trackstar.data.activity.ActivityFormat
 import com.vasilisneo.trackstar.data.api.RecordedActivity
 import com.vasilisneo.trackstar.data.api.WorkoutSessionResponse
+import com.vasilisneo.trackstar.ui.screens.main.stats.localDate
 import com.vasilisneo.trackstar.ui.i18n.Text
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
@@ -62,11 +63,7 @@ sealed class DayDoneItem {
 }
 
 /** The day a session was done (from its completion time; its `date` is the day it was planned for). */
-fun WorkoutSessionResponse.doneDate(): java.time.LocalDate? {
-    val epoch = sessionData?.completedAt?.toLong() ?: 0L
-    if (epoch > 1_577_836_800L) return java.time.Instant.ofEpochSecond(epoch).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-    return date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-}
+fun WorkoutSessionResponse.doneDate(): java.time.LocalDate? = localDate
 
 /** A session done on another day than planned: "Planned for Friday" on the day it was done,
  *  "Done Saturday" on the day it was planned for. iOS: DayDoneCard.movedNote. */

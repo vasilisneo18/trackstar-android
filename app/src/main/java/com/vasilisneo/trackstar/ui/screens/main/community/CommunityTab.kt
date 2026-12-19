@@ -6,9 +6,6 @@ package com.vasilisneo.trackstar.ui.screens.main.community
 // for the community guidelines once first. Mirrors iOS's CommunityTabView.swift / CommunityDetailView.swift.
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -456,7 +453,7 @@ private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCom
             savingPhoto = false
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) savePhoto(uri) }
+    val picker = com.vasilisneo.trackstar.ui.components.rememberPhotoPicker { savePhoto(it) }
     LaunchedEffect(Unit) { launch { CommunityStore.refreshMe() }; launch { CommunityStore.refreshMyPosts() } }
 
     RefreshingList(onRefresh = {
@@ -479,7 +476,7 @@ private fun MyPage(gate: GuidelinesGate, onOpenPost: (String) -> Unit, onOpenCom
                     }
                     TrackstarMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
                         MenuItem(if (m.avatarUrl == null) "Add a photo" else "Change photo", Icons.Filled.Photo) {
-                            photoMenu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            photoMenu = false; picker()
                         }
                         if (m.avatarUrl != null) MenuItem("Remove photo", Icons.Filled.Delete, destructive = true) { photoMenu = false; savePhoto(null) }
                     }
