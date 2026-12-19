@@ -365,10 +365,14 @@ fun WorkoutScreen(
     fun pastDayQuiet(): Boolean = isPast && pastSteps != null && testsDoneOnDay.isEmpty() && dayDoneItems.isEmpty() &&
         !(isCoach && viewModel.coachDaySlots.isNotEmpty())
 
+    // Days the Plan session card was closed on (yyyy-MM-dd, comma-separated) — hidden for that day only.
+    var hiddenPlanDays by remember { mutableStateOf(activityPrefs.getString("hiddenPlanPromptDays", "").orEmpty()) }
+    val planPromptHidden = selectedDate.toString() in hiddenPlanDays.split(",")
+
     /** Whether a widget shows on Home right now (added, and something to show for the day). */
     fun isShown(w: HomeWidget): Boolean = when (w) {
         // A past day without a workout: only to say "No data" when nothing else shows.
-        HomeWidget.Workout -> showWorkoutWidget.value && (workoutCards.isNotEmpty() || (!isPast && !dayWorkoutDone) || rearranging ||
+        HomeWidget.Workout -> showWorkoutWidget.value && (workoutCards.isNotEmpty() || (!isPast && !dayWorkoutDone && !planPromptHidden) || rearranging ||
             (pastDayQuiet() && HomeWidget.entries.all { it == HomeWidget.Workout || !isShown(it) }))
         HomeWidget.Steps -> showStepsWidget.value && (!isPast || (pastSteps ?: 0) > 0)
         HomeWidget.Activity -> showActivityWidget.value && recordable
@@ -399,9 +403,6 @@ fun WorkoutScreen(
         HomeWidget.Activities -> Unit
     }
 
-    // Days the Plan session card was closed on (yyyy-MM-dd, comma-separated) — hidden for that day only.
-    var hiddenPlanDays by remember { mutableStateOf(activityPrefs.getString("hiddenPlanPromptDays", "").orEmpty()) }
-    val planPromptHidden = selectedDate.toString() in hiddenPlanDays.split(",")
     val hidePlanPrompt = {
         val todayKey = LocalDate.now().toString()
         val days = hiddenPlanDays.split(",").filter { it.isNotEmpty() && it >= todayKey } + selectedDate.toString()

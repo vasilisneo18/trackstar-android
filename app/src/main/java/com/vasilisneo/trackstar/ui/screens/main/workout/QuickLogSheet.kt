@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -492,7 +493,10 @@ private fun QuickLogSetHeader(repsOrDuration: String) {
     ) {
         Text("SET", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.3f), textAlign = TextAlign.Center, modifier = Modifier.width(52.dp))
         Text("WEIGHT", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.3f), modifier = Modifier.weight(1f))
-        Text(repsOrDuration, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.3f), modifier = Modifier.width(60.dp))
+        // One line; runs on into the empty space beside it.
+        Text(repsOrDuration, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.3f),
+            softWrap = false, maxLines = 1,
+            modifier = Modifier.width(60.dp).wrapContentWidth(Alignment.Start, unbounded = true))
         Spacer(modifier = Modifier.width(96.dp))
     }
 }
