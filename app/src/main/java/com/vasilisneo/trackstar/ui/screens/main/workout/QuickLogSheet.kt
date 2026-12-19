@@ -80,6 +80,7 @@ fun QuickLogSheet(viewModel: QuickLogViewModel, onClose: () -> Unit, onFinished:
     var loggingSet by remember { mutableStateOf<Pair<ExerciseData, ExerciseSet>?>(null) }
     var loggingRound by remember { mutableStateOf<Triple<ExerciseData, ExerciseData, Int>?>(null) }
     var addingExercise by remember { mutableStateOf(false) }
+    var askWhenDone by remember { mutableStateOf(false) }
 
     // Locked bottom sheet (same idiom as MissedSessionSheet / ExercisePickerSheet): reject swipe &
     // scrim dismissal so the long list scrolls without the sheet moving; only the X / Finish close
@@ -204,7 +205,10 @@ fun QuickLogSheet(viewModel: QuickLogViewModel, onClose: () -> Unit, onFinished:
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(CompletedGreen.copy(alpha = 0.85f))
-                                .clickable(enabled = !viewModel.isSaving) { viewModel.finish(onSaved = { close(onFinished) }) }
+                                .clickable(enabled = !viewModel.isSaving) {
+                                    if (viewModel.plannedInPast) askWhenDone = true
+                                    else viewModel.finish(onSaved = { close(onFinished) })
+                                }
                         ) {
                             if (viewModel.isSaving) {
                                 LoadingLabel("Saving…", Color.White, 16.sp)
@@ -218,6 +222,24 @@ fun QuickLogSheet(viewModel: QuickLogViewModel, onClose: () -> Unit, onFinished:
                 }
             }
         }
+    }
+
+    if (askWhenDone) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askWhenDone = false },
+            containerColor = Color(0xFF1A1A26),
+            title = { Text("When did you do this workout?", color = Color.White) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { askWhenDone = false; viewModel.finish(onPlannedDay = true, onSaved = { close(onFinished) }) }) {
+                    androidx.compose.material3.Text(viewModel.plannedWeekday, color = Color.White)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { askWhenDone = false; viewModel.finish(onSaved = { close(onFinished) }) }) {
+                    Text("Today", color = Color.White)
+                }
+            },
+        )
     }
 
     val pending = loggingSet

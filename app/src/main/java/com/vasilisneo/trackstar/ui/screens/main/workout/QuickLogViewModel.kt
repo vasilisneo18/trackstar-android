@@ -170,11 +170,16 @@ class QuickLogViewModel(
         exercise.id?.let { bulkLoggedExerciseIds = bulkLoggedExerciseIds - it }
     }
 
-    fun finish(onSaved: () -> Unit) {
+    /** Logging a past day's session: the sheet asks whether it was done that day or today. */
+    val plannedInPast: Boolean get() = date.isBefore(LocalDate.now())
+    val plannedWeekday: String get() = date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", java.util.Locale.getDefault()))
+
+    /** @param onPlannedDay it was done on the planned day (shows there on Home), not today. */
+    fun finish(onPlannedDay: Boolean = false, onSaved: () -> Unit) {
         if (isSaving) return
         isSaving = true
         scope.launch {
-            when (sessionRepository.saveSession(buildRequest())) {
+            when (sessionRepository.saveSession(buildRequest(onPlannedDay))) {
                 is ApiResult.Success -> onSaved()
                 is ApiResult.Error -> Unit
             }
@@ -182,8 +187,11 @@ class QuickLogViewModel(
         }
     }
 
-    private fun buildRequest(): WorkoutSessionRequest {
-        val nowEpoch = System.currentTimeMillis() / 1000.0
+    private fun buildRequest(onPlannedDay: Boolean): WorkoutSessionRequest {
+        // Done on the planned day: that day, at the time it is now.
+        val nowEpoch = if (onPlannedDay) date.atTime(java.time.LocalTime.now().withSecond(0).withNano(0))
+            .atZone(ZoneId.systemDefault()).toEpochSecond().toDouble()
+            else System.currentTimeMillis() / 1000.0
         val dateEpoch = date.atStartOfDay(ZoneId.systemDefault()).toEpochSecond().toDouble()
 
         val summaries = exercises.map { exercise ->

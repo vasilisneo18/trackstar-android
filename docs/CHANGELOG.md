@@ -49,6 +49,8 @@ cancelled-session fix from 35, which was never sent for review (34 stayed live).
 ### Fixed
 - A missed session done on a later day shows on Home on the day it was done, marked "Planned for
   Friday"; the planned day shows it as "Done Saturday" instead of missed.
+- Quick Log of a past day's session asks when it was done (that day or today), so it shows on
+  the right day on Home.
 - Photos from the camera or the library couldn't be read (CommunityStore.jpeg treated the
   bounds-only decode's null as "can't open"): share-on-a-photo, community post photos, diet
   import from a photo and the booking cover all failed. Fixed.
