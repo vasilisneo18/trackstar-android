@@ -91,6 +91,18 @@ val CoachTestView.dueLabel: String?
 
 val CoachTestView.roundLabel: String? get() = if (round > 1) trf("Round %d", round) else null
 
+val TestBoard.measureKind: TestMeasure get() = TestMeasure.of(measure)
+val TestBoard.roundLabel: String? get() = if (round > 1) trf("Round %d", round) else null
+
+object TestRanking {
+    /** Places for results already sorted best first: a tie shares the place (1, 1, 3). */
+    fun ranks(results: List<TestResultView>): List<Int> {
+        val out = ArrayList<Int>(results.size)
+        results.forEachIndexed { i, r -> out.add(if (i > 0 && results[i - 1].value == r.value) out[i - 1] else i + 1) }
+        return out
+    }
+}
+
 object TestMath {
     /** 1RM from a lift of up to 12 reps (Epley), to the nearest 0.5 kg; the same sum the server does. */
     fun estimateOneRepMax(liftedKg: Double, reps: Int): Double =

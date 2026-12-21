@@ -35,6 +35,12 @@ object TestStore {
         (apiCall { api.myTests() } as? ApiResult.Success)?.let { _myTests.value = it.data }
     }
 
+    /** I'm in at least one challenge (a test whose results the coach shares). */
+    fun hasChallenges(tests: List<CoachTestView>): Boolean = tests.any { it.shareResults }
+
+    /** Leaderboards: every test I've set as a coach, or the challenges I'm in. */
+    suspend fun boards(asCoach: Boolean) = apiCall { if (asCoach) api.coachBoards() else api.myBoards() }
+
     fun reset() {
         _coachTests.value = emptyList(); _myTests.value = emptyList()
         pendingMyTest.value = null; pendingCoachTest.value = null

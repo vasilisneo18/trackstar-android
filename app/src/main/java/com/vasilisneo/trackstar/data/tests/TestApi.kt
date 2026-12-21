@@ -15,6 +15,9 @@ interface TestApi {
     @GET("coach/tests")
     suspend fun coachTests(): Response<List<CoachTestView>>
 
+    @GET("coach/tests/leaderboards")
+    suspend fun coachBoards(): Response<List<TestBoard>>
+
     @POST("coach/tests")
     suspend fun create(@Body body: CoachTestRequest): Response<CoachTestView>
 
@@ -38,6 +41,9 @@ interface TestApi {
 
     @GET("tests")
     suspend fun myTests(): Response<List<CoachTestView>>
+
+    @GET("tests/leaderboards")
+    suspend fun myBoards(): Response<List<TestBoard>>
 
     @GET("tests/{id}")
     suspend fun myDetail(@Path("id") id: String): Response<CoachTestView>
@@ -87,6 +93,26 @@ data class CoachTestView(
     val history: List<TestHistoryPoint>? = null,
     /** Clients set it with no result yet (coach views only; older servers leave it out). */
     val waitingIds: List<String>? = null,
+)
+
+/** A Leaderboards row: the latest round of a test, its top three (more on a tie), and my place. */
+data class TestBoard(
+    val id: String = "",
+    val seriesId: String = "",
+    val round: Int = 1,
+    val name: String = "",
+    val measure: String = "WEIGHT",
+    val higherIsBetter: Boolean = true,
+    val exercise: String? = null,
+    val dueDate: String? = null,
+    val shareResults: Boolean = false,
+    val createdAt: Double = 0.0,
+    val coachName: String? = null,
+    val assignedCount: Int = 0,
+    val resultsCount: Int = 0,
+    val leaders: List<TestResultView>? = null,
+    val myResult: TestResultView? = null,
+    val myRank: Int? = null,
 )
 
 data class CoachTestRequest(

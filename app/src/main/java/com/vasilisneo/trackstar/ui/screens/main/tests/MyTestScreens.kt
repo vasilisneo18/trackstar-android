@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import androidx.compose.material3.Text as RawText
 import com.vasilisneo.trackstar.data.auth.ApiResult
 import com.vasilisneo.trackstar.data.tests.CoachTestView
 import com.vasilisneo.trackstar.data.tests.TestMeasure
+import com.vasilisneo.trackstar.data.tests.TestRanking
 import com.vasilisneo.trackstar.data.tests.TestResultView
 import com.vasilisneo.trackstar.data.tests.TestStore
 import com.vasilisneo.trackstar.data.tests.due
@@ -59,6 +61,7 @@ import com.vasilisneo.trackstar.data.tests.dueLabel
 import com.vasilisneo.trackstar.data.tests.isOverdue
 import com.vasilisneo.trackstar.data.tests.measureKind
 import com.vasilisneo.trackstar.data.tests.roundLabel
+import com.vasilisneo.trackstar.ui.components.GlassCircleIconButton
 import com.vasilisneo.trackstar.ui.i18n.Text
 import com.vasilisneo.trackstar.ui.i18n.tr
 import com.vasilisneo.trackstar.ui.i18n.trf
@@ -215,8 +218,9 @@ fun MyTestDetailScreen(testId: String, startLogging: Boolean = false, onClose: (
                     if (t.shareResults && results.isNotEmpty()) {
                         TestSectionTitle("Leaderboard", Modifier.padding(top = 4.dp))
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(4.dp)) {
+                            val ranks = TestRanking.ranks(results)
                             results.forEachIndexed { i, r ->
-                                TestResultRow(r, t, rank = i + 1, highlight = r.athleteId == t.myResult?.athleteId)
+                                TestResultRow(r, t, rank = ranks[i], highlight = r.athleteId == t.myResult?.athleteId)
                             }
                         }
                     }
@@ -305,11 +309,24 @@ fun MyTestsStatsButton(tests: List<CoachTestView>, onClick: () -> Unit) {
     }
 }
 
+/** Stats' entry to the leaders of every challenge I'm in. */
+@Composable
+fun MyLeaderboardsStatsButton(onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardFill).clickable(onClick = onClick).padding(16.dp)) {
+        Icon(Icons.Filled.EmojiEvents, null, tint = TestMedal.gold, modifier = Modifier.size(18.dp))
+        Text("Leaderboards", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Spacer(Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+    }
+}
+
 @Composable
 fun MyTestsListScreen(onClose: () -> Unit) {
     SyncTestUnits()
     val tests by TestStore.myTests.collectAsState()
     var open by remember { mutableStateOf<String?>(null) }
+    var showBoards by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { TestStore.loadMine() }
     val scroll = rememberScrollState()
     val progress = (scroll.value / with(LocalDensity.current) { 60.dp.toPx() }).coerceIn(0f, 1f)
@@ -343,8 +360,13 @@ fun MyTestsListScreen(onClose: () -> Unit) {
                     }
                 }
             }
-            TestTopBar("Tests", progress, onBack = onClose)
+            TestTopBar("Tests", progress, onBack = onClose) {
+                if (TestStore.hasChallenges(tests)) {
+                    GlassCircleIconButton(onClick = { showBoards = true }, icon = Icons.Filled.EmojiEvents, contentDescription = "Leaderboards")
+                }
+            }
         }
     }
     open?.let { MyTestDetailScreen(it, onClose = { open = null }) }
+    if (showBoards) LeaderboardsScreen(asCoach = false, onClose = { showBoards = false })
 }

@@ -223,6 +223,7 @@ fun AthletesScreen(
     val templatesVm: TemplatesViewModel = viewModel()
     var showNewTest by remember { mutableStateOf(false) }
     var showTests by remember { mutableStateOf(false) }
+    var showBoards by remember { mutableStateOf(false) }
     var openTest by remember { mutableStateOf<String?>(null) }
     val pendingTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.collectAsState()
     androidx.compose.runtime.LaunchedEffect(pendingTest) {
@@ -269,7 +270,8 @@ fun AthletesScreen(
                 if (athletes.isEmpty()) CoachWidgetSample(w)
                 else TeamWeekWidget(planned = viewModel.teamPlannedByDay, done = viewModel.teamCompletedByDay, today = viewModel.todayIndex)
             CoachWidget.Tests -> com.vasilisneo.trackstar.ui.screens.main.tests.TestsWidget(
-                onOpen = { openTest = it.id }, onNew = { showNewTest = true }, onShowAll = { showTests = true })
+                onOpen = { openTest = it.id }, onNew = { showNewTest = true }, onShowAll = { showTests = true },
+                onLeaderboards = { showBoards = true })
         }
     }
 
@@ -543,6 +545,7 @@ fun AthletesScreen(
     }
     if (showNewTest) com.vasilisneo.trackstar.ui.screens.main.tests.NewTestScreen(athletes, onClose = { showNewTest = false }, onSaved = { openTest = it.id })
     if (showTests) com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestsListScreen(athletes, onClose = { showTests = false })
+    if (showBoards) com.vasilisneo.trackstar.ui.screens.main.tests.LeaderboardsScreen(asCoach = true, athletes = athletes, onClose = { showBoards = false })
     openTest?.let { com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestDetailScreen(it, athletes, onClose = { openTest = null }) }
 }
 

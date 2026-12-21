@@ -6,6 +6,7 @@ package com.vasilisneo.trackstar.ui.screens.main.tests
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text as RawText
@@ -347,12 +351,7 @@ fun TestResultRow(result: TestResultView, test: CoachTestView, rank: Int? = null
             .background(if (highlight) TrackstarAccent.copy(alpha = 0.15f) else Color.Transparent)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        if (rank != null) {
-            Box(contentAlignment = Alignment.Center,
-                modifier = Modifier.size(26.dp).clip(CircleShape).background(if (rank == 1) TestGold else Color.White.copy(alpha = 0.1f))) {
-                RawText("$rank", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (rank == 1) Color.Black else Color.White.copy(alpha = 0.7f))
-            }
-        }
+        if (rank != null) TestPlaceBadge(rank)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RawText(result.athleteName ?: tr("You"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -371,6 +370,36 @@ fun TestResultRow(result: TestResultView, test: CoachTestView, rank: Int? = null
             result.previousValue?.let { measure.change(it, result.value, test.higherIsBetter) }?.let { (text, better) ->
                 RawText(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (better) TestGreen else TestOrange)
             }
+        }
+    }
+}
+
+// MARK: - Places
+
+internal object TestMedal {
+    val gold = Color(0xFFFACC4D)
+    val silver = Color(0xFFCCD4E0)
+    val bronze = Color(0xFFD68C54)
+
+    /** The medal for 1st, 2nd and 3rd; null further down. */
+    fun color(rank: Int): Color? = when (rank) { 1 -> gold; 2 -> silver; 3 -> bronze; else -> null }
+}
+
+/** A place on a leaderboard: a gold, silver or bronze medal for the top three, a plain number below. */
+@Composable
+internal fun TestPlaceBadge(rank: Int, size: Dp = 26.dp) {
+    val medal = TestMedal.color(rank)
+    val fontSize = (size.value * 0.52f).sp
+    if (medal != null) {
+        Box(contentAlignment = Alignment.Center,
+            modifier = Modifier.size(size).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(lerp(medal, Color.White, 0.35f), medal)))
+                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)) {
+            RawText("$rank", fontSize = fontSize, fontWeight = FontWeight.ExtraBold, color = Color.Black.copy(alpha = 0.75f))
+        }
+    } else {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+            RawText("$rank", fontSize = fontSize, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.7f))
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -91,6 +92,7 @@ import com.vasilisneo.trackstar.data.tests.CoachTestView
 import com.vasilisneo.trackstar.data.tests.TestMeasure
 import com.vasilisneo.trackstar.data.tests.TestPerson
 import com.vasilisneo.trackstar.data.tests.TestPreset
+import com.vasilisneo.trackstar.data.tests.TestRanking
 import com.vasilisneo.trackstar.data.tests.TestStore
 import com.vasilisneo.trackstar.data.tests.due
 import com.vasilisneo.trackstar.data.tests.dueLabel
@@ -127,7 +129,7 @@ internal val TestMeasure.icon: ImageVector
  * with how many athletes have done it.
  */
 @Composable
-fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: () -> Unit, modifier: Modifier = Modifier) {
+fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: () -> Unit, onLeaderboards: () -> Unit, modifier: Modifier = Modifier) {
     val all by TestStore.coachTests.collectAsState()
     val active = all.filterNot { it.isComplete }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(10.dp)) {
@@ -148,6 +150,12 @@ fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: (
                         }
                     }
                     Spacer(Modifier.weight(1f))
+                    if (all.isNotEmpty()) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).clickable(onClick = onLeaderboards),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.EmojiEvents, "Leaderboards", tint = TestMedal.gold, modifier = Modifier.size(14.dp))
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).clickable(onClick = onNew)
                             .padding(horizontal = 10.dp, vertical = 5.dp)) {
@@ -242,7 +250,8 @@ internal fun TestTopBar(title: String, progress: Float, close: Boolean = false, 
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 RawText(tr(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.alpha(progress), maxLines = 1)
             }
-            Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { trailing() }
+            Row(Modifier.widthIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically) { trailing() }
         }
     }
 }
@@ -253,6 +262,7 @@ internal fun TestTopBar(title: String, progress: Float, close: Boolean = false, 
 fun CoachTestsListScreen(athletes: List<ProfileResponse>, onClose: () -> Unit) {
     val all by TestStore.coachTests.collectAsState()
     var showNew by remember { mutableStateOf(false) }
+    var showBoards by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -279,11 +289,15 @@ fun CoachTestsListScreen(athletes: List<ProfileResponse>, onClose: () -> Unit) {
                 }
             }
             TestTopBar("Tests", progress, onBack = onClose) {
+                if (all.isNotEmpty()) {
+                    GlassCircleIconButton(onClick = { showBoards = true }, icon = Icons.Filled.EmojiEvents, contentDescription = "Leaderboards")
+                }
                 GlassCircleIconButton(onClick = { showNew = true }, icon = Icons.Filled.Add, contentDescription = "New test")
             }
         }
     }
     if (showNew) NewTestScreen(athletes, onClose = { showNew = false }, onSaved = { open = it.id })
+    if (showBoards) LeaderboardsScreen(asCoach = true, athletes = athletes, onClose = { showBoards = false })
     open?.let { id -> CoachTestDetailScreen(id, athletes, onClose = { open = null }) }
 }
 
@@ -532,10 +546,11 @@ fun CoachTestDetailScreen(testId: String, athletes: List<ProfileResponse>, onClo
                         Text("No results yet.", fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f),
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(14.dp))
                     } else {
+                        val ranks = TestRanking.ranks(results)
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(vertical = 4.dp)) {
                             results.forEachIndexed { i, r ->
                                 Box {
-                                    TestResultRow(r, t, rank = i + 1, modifier = Modifier.combinedClickable(
+                                    TestResultRow(r, t, rank = ranks[i], modifier = Modifier.combinedClickable(
                                         onClick = { expanded = if (expanded == r.athleteId) null else r.athleteId },
                                         onLongClick = { rowMenu = r.athleteId }))
                                     DropdownMenu(rowMenu == r.athleteId, { rowMenu = null }) {
