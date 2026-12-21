@@ -206,18 +206,23 @@ private fun PodiumColumn(entry: Pair<TestResultView, Int>?, measure: TestMeasure
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (entry != null) {
             val (r, rank) = entry
-            TestPlaceBadge(rank, if (rank == 1) 34.dp else 28.dp)
+            TrackstarMedal(rank, if (rank == 1) 48.dp else 40.dp)
             RawText(firstName(r.athleteName), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             RawText(measure.format(r.value), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.65f), maxLines = 1)
         } else {
-            Box(Modifier.size(28.dp).border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), CircleShape))
+            Box(Modifier.size(40.dp).border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), CircleShape))
             RawText("—", fontSize = 13.sp, color = Color.White.copy(alpha = 0.3f))
             RawText(" ", fontSize = 12.sp)
         }
         val medal = entry?.let { TestMedal.color(it.second) } ?: Color.White
         Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-            .background(Brush.verticalGradient(listOf(medal.copy(alpha = if (entry == null) 0.05f else 0.3f), Color.White.copy(alpha = 0.03f)))))
+            .background(Brush.verticalGradient(listOf(medal.copy(alpha = if (entry == null) 0.05f else 0.3f), Color.White.copy(alpha = 0.03f)))),
+            contentAlignment = Alignment.TopCenter) {
+            // The place on the step, like a real podium.
+            if (entry != null) RawText("${entry.second}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                color = medal.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
 

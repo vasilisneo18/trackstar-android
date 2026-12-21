@@ -5,6 +5,7 @@ package com.vasilisneo.trackstar.ui.screens.main.tests
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.vasilisneo.trackstar.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -383,6 +386,20 @@ internal object TestMedal {
 
     /** The medal for 1st, 2nd and 3rd; null further down. */
     fun color(rank: Int): Color? = when (rank) { 1 -> gold; 2 -> silver; 3 -> bronze; else -> null }
+}
+
+/** Our own medal for the podium: the Trackstar ring and star in gold, silver or bronze. */
+@Composable
+internal fun TrackstarMedal(rank: Int, size: Dp = 40.dp) {
+    val (ring, star) = when (rank) {
+        1 -> R.drawable.splash_ring_gold to R.drawable.splash_star_gold
+        2 -> R.drawable.splash_ring_silver to R.drawable.splash_star_silver
+        else -> R.drawable.splash_ring_bronze to R.drawable.splash_star_bronze
+    }
+    Box(Modifier.size(size)) {
+        Image(painterResource(ring), null, modifier = Modifier.fillMaxSize())
+        Image(painterResource(star), null, modifier = Modifier.fillMaxSize())
+    }
 }
 
 /** A place on a leaderboard: a gold, silver or bronze medal for the top three, a plain number below. */
