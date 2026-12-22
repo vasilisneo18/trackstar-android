@@ -216,7 +216,32 @@ fun ChatScreen(otherId: String, name: String, avatarUrl: String?, otherIsCoach: 
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
     var openExercise by remember { mutableStateOf<ChatRef?>(null) }
+    var openReport by remember { mutableStateOf<com.vasilisneo.trackstar.data.api.WorkoutSessionResponse?>(null) }
+    var reportError by remember { mutableStateOf<String?>(null) }
+    var openingReport by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
+
+    /** An exercise comment opens its comments; a set note opens the workout's report — mine, or my
+     *  athlete's if they share their history with me. iOS: ChatView.open. */
+    fun open(ref: ChatRef) {
+        if (!ref.isSet) { openExercise = ref; return }
+        val sessionId = ref.sessionId ?: return
+        if (openingReport) return
+        openingReport = true
+        scope.launch {
+            val result = if (otherIsCoach) com.vasilisneo.trackstar.data.workout.SessionRepository().getSessions()
+                         else com.vasilisneo.trackstar.data.workout.AthleteRepository().getAthleteSessions(otherId)
+            when (result) {
+                is ApiResult.Success -> {
+                    val session = result.data.firstOrNull { it.clientId == sessionId }
+                    if (session != null) openReport = session else reportError = tr("This workout was deleted.")
+                }
+                is ApiResult.Error -> reportError = if (otherIsCoach) tr("Couldn't load the workout. Try again.")
+                                                    else trf("%s doesn't share their workout history with you.", name)
+            }
+            openingReport = false
+        }
+    }
 
     suspend fun fetchNew() {
         val since = messages.lastOrNull()?.createdAt ?: 0L
@@ -316,7 +341,7 @@ fun ChatScreen(otherId: String, name: String, avatarUrl: String?, otherIsCoach: 
                     MessageBubble(m, mine = m.senderId == me, showRead = m.id == lastMine && m.readAt != null,
                         avatarUrl = avatarUrl, initials = initialsOf(name), showAvatar = lastOfRun,
                         modifier = Modifier.padding(top = if (grouped) 3.dp else 10.dp),
-                        onOpenExercise = { openExercise = it },
+                        onOpenRef = { open(it) },
                         onDelete = {
                             messages = messages.filterNot { it.id == m.id }
                             scope.launch { ChatStore.delete(m.id) }
@@ -326,6 +351,21 @@ fun ChatScreen(otherId: String, name: String, avatarUrl: String?, otherIsCoach: 
             }
             Composer(draft, onDraft = { draft = it }, sending = sending, error = sendError, onSend = ::send)
         }
+    }
+    openReport?.let { s ->
+        com.vasilisneo.trackstar.ui.screens.main.activity.AppSheet(onDismissRequest = { openReport = null }) {
+            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { openReport = null })
+        }
+    }
+    reportError?.let { message ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { reportError = null },
+            containerColor = Color(0xFF1A1A26),
+            text = { RawText(message, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { reportError = null }) { Text("OK", color = Color.White) }
+            },
+        )
     }
     openExercise?.let { ref ->
         val tokens = remember { TokenStore(context) }
@@ -381,7 +421,7 @@ private fun Composer(draft: String, onDraft: (String) -> Unit, sending: Boolean,
 @Composable
 private fun MessageBubble(message: ChatMessage, mine: Boolean, showRead: Boolean, modifier: Modifier = Modifier,
                           avatarUrl: String? = null, initials: String = "", showAvatar: Boolean = false,
-                          onOpenExercise: (ChatRef) -> Unit, onDelete: () -> Unit) {
+                          onOpenRef: (ChatRef) -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     Row(modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.spacedBy(8.dp),
@@ -399,7 +439,7 @@ private fun MessageBubble(message: ChatMessage, mine: Boolean, showRead: Boolean
                     .background(if (mine) TrackstarAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.1f))
                     .combinedClickable(onClick = {}, onLongClick = { menu = true })
                     .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    message.ref?.let { RefCard(it, onOpenExercise) }
+                    message.ref?.let { RefCard(it, onOpenRef) }
                     RawText(message.text, color = Color.White, fontSize = 16.sp)
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -418,8 +458,9 @@ private fun MessageBubble(message: ChatMessage, mine: Boolean, showRead: Boolean
 
 /** What a copied comment or set note is about: the exercise, or the set and what was logged. */
 @Composable
-private fun RefCard(ref: ChatRef, onOpenExercise: (ChatRef) -> Unit) {
-    val opens = !ref.isSet && ref.exerciseId != null && ref.weekIdentifier != null
+private fun RefCard(ref: ChatRef, onOpen: (ChatRef) -> Unit) {
+    // An exercise comment opens its comments; a set note opens the workout's report.
+    val opens = if (ref.isSet) ref.sessionId != null else ref.exerciseId != null && ref.weekIdentifier != null
     val subtitle = if (!ref.isSet) tr("Exercise comment") else listOfNotNull(
         ref.setIndex?.let { trf("Set %s", it) },
         ref.detail?.ifBlank { null },
@@ -430,7 +471,7 @@ private fun RefCard(ref: ChatRef, onOpenExercise: (ChatRef) -> Unit) {
         ref.date?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) }.getOrNull() },
     ).joinToString(" · ").ifEmpty { null }
     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.2f))
-        .let { if (opens) it.clickable { onOpenExercise(ref) } else it }.padding(8.dp),
+        .let { if (opens) it.clickable { onOpen(ref) } else it }.padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
             Icon(if (ref.isSet) Icons.Filled.CheckCircle else Icons.Filled.FitnessCenter, null, tint = Color.White, modifier = Modifier.size(16.dp))
