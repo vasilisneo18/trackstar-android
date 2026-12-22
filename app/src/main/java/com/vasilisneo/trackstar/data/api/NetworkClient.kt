@@ -98,5 +98,6 @@ object NetworkClient {
     val weightApi: WeightApi = retrofit.create(WeightApi::class.java)
     val foodApi: FoodApi = retrofit.create(FoodApi::class.java)
     val testApi: com.vasilisneo.trackstar.data.tests.TestApi = retrofit.create(com.vasilisneo.trackstar.data.tests.TestApi::class.java)
+    val chatApi: com.vasilisneo.trackstar.data.chat.ChatApi = retrofit.create(com.vasilisneo.trackstar.data.chat.ChatApi::class.java)
     val aiApi: AiApi = aiRetrofit.create(AiApi::class.java)
 }

@@ -225,6 +225,21 @@ fun AthletesScreen(
     var showTests by remember { mutableStateOf(false) }
     var showBoards by remember { mutableStateOf(false) }
     var openTest by remember { mutableStateOf<String?>(null) }
+    // Chat: the inbox, or one athlete's conversation (a tapped push).
+    val chatThreads by com.vasilisneo.trackstar.data.chat.ChatStore.threads.collectAsState()
+    var showChats by remember { mutableStateOf(false) }
+    var openChat by remember { mutableStateOf<com.vasilisneo.trackstar.data.chat.ChatThread?>(null) }
+    val pendingChat by com.vasilisneo.trackstar.data.chat.ChatStore.pendingCoachChat.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingChat) {
+        val id = pendingChat ?: return@LaunchedEffect
+        com.vasilisneo.trackstar.data.chat.ChatStore.pendingCoachChat.value = null
+        com.vasilisneo.trackstar.data.chat.ChatStore.refresh()
+        com.vasilisneo.trackstar.data.chat.ChatStore.threads.value.firstOrNull { it.userId == id }?.let { showChats = false; openChat = it }
+    }
+    // Unread counts: on arrival and whenever a conversation closes.
+    androidx.compose.runtime.LaunchedEffect(openChat, showChats) {
+        if (openChat == null && !showChats) com.vasilisneo.trackstar.data.chat.ChatStore.refresh()
+    }
     val pendingTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.collectAsState()
     androidx.compose.runtime.LaunchedEffect(pendingTest) {
         pendingTest?.let { showTests = false; openTest = it; com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.value = null }
@@ -323,6 +338,9 @@ fun AthletesScreen(
                             Text("Done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     } else {
+                        com.vasilisneo.trackstar.ui.screens.main.chat.ChatNavButton(
+                            com.vasilisneo.trackstar.data.chat.ChatStore.unreadFromAthletes(chatThreads)) { showChats = true }
+                        Spacer(modifier = Modifier.size(10.dp))
                         GlassCircleIconButton(onClick = onAddAthlete, icon = Icons.Filled.PersonAddAlt1, contentDescription = "Add athlete")
                     }
                 }
@@ -546,6 +564,10 @@ fun AthletesScreen(
     if (showNewTest) com.vasilisneo.trackstar.ui.screens.main.tests.NewTestScreen(athletes, onClose = { showNewTest = false }, onSaved = { openTest = it.id })
     if (showTests) com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestsListScreen(athletes, onClose = { showTests = false })
     if (showBoards) com.vasilisneo.trackstar.ui.screens.main.tests.LeaderboardsScreen(asCoach = true, athletes = athletes, onClose = { showBoards = false })
+    if (showChats) com.vasilisneo.trackstar.ui.screens.main.chat.ChatInboxScreen(onClose = { showChats = false })
+    openChat?.let { t ->
+        com.vasilisneo.trackstar.ui.screens.main.chat.ChatScreen(t.userId, t.name, t.avatarUrl, t.isCoach, onClose = { openChat = null })
+    }
     openTest?.let { com.vasilisneo.trackstar.ui.screens.main.tests.CoachTestDetailScreen(it, athletes, onClose = { openTest = null }) }
 }
 

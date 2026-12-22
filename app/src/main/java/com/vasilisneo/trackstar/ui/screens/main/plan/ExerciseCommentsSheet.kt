@@ -72,6 +72,8 @@ fun ExerciseCommentsSheet(
     weekIdentifier: String,
     authorName: String,
     authorRole: String,
+    /** The athlete whose exercise it is, when a coach opens it (from the chat); null = my own. */
+    athleteId: String? = null,
     initialComments: List<ExerciseComment> = emptyList(),
     onCommentsUpdated: (List<ExerciseComment>) -> Unit,
     onDismiss: () -> Unit,
@@ -90,7 +92,7 @@ fun ExerciseCommentsSheet(
     val listState = rememberLazyListState()
 
     LaunchedEffect(exerciseId) {
-        when (val r = repo.getExerciseComments(exerciseId, weekIdentifier)) {
+        when (val r = repo.getExerciseComments(exerciseId, weekIdentifier, athleteId)) {
             is ApiResult.Success -> { comments = r.data; onCommentsUpdated(r.data) }
             is ApiResult.Error -> Unit
         }
@@ -108,7 +110,8 @@ fun ExerciseCommentsSheet(
         input = ""
         isSending = true
         scope.launch {
-            val req = AddCommentRequest(weekIdentifier = weekIdentifier, userId = null, text = text, authorName = authorName, authorRole = authorRole)
+            val req = AddCommentRequest(weekIdentifier = weekIdentifier, userId = athleteId, text = text, authorName = authorName,
+                authorRole = authorRole, exerciseName = exerciseName)
             when (val r = repo.addComment(exerciseId, req)) {
                 is ApiResult.Success -> { comments = comments + r.data; onCommentsUpdated(comments) }
                 is ApiResult.Error -> Unit

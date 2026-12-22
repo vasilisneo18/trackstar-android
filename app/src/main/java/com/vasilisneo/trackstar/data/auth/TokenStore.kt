@@ -91,6 +91,7 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.ui.screens.main.coach.BookingProfileStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
         com.vasilisneo.trackstar.data.tests.TestStore.reset()
+        com.vasilisneo.trackstar.data.chat.ChatStore.reset()
         com.vasilisneo.trackstar.data.activity.RouteStore.reset()
         // Detach the RevenueCat customer so the next sign-in starts clean (mirrors iOS logout).
         com.vasilisneo.trackstar.data.billing.BillingManager.logOut(keepPlan = hasRememberedSession)
@@ -113,6 +114,7 @@ class TokenStore(context: Context) {
         com.vasilisneo.trackstar.ui.screens.main.coach.BookingProfileStore.reset()
         com.vasilisneo.trackstar.data.weight.WeightStore.reset()
         com.vasilisneo.trackstar.data.tests.TestStore.reset()
+        com.vasilisneo.trackstar.data.chat.ChatStore.reset()
         com.vasilisneo.trackstar.data.activity.RouteStore.reset()
     }
 

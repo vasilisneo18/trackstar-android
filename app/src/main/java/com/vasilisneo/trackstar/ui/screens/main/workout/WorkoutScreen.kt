@@ -188,6 +188,23 @@ fun WorkoutScreen(
     openMyTest?.let { (id, log) ->
         com.vasilisneo.trackstar.ui.screens.main.tests.MyTestDetailScreen(id, startLogging = log, onClose = { openMyTest = null })
     }
+    // Chat with my coach: the nav-bar bubble, or a tapped push.
+    val chatThreads by com.vasilisneo.trackstar.data.chat.ChatStore.threads.collectAsState()
+    val coachThread = com.vasilisneo.trackstar.data.chat.ChatStore.coachThread(chatThreads)
+    var openCoachChat by remember { mutableStateOf(false) }
+    val pendingChat by com.vasilisneo.trackstar.data.chat.ChatStore.pendingAthleteChat.collectAsState()
+    LaunchedEffect(openCoachChat) { if (!openCoachChat) com.vasilisneo.trackstar.data.chat.ChatStore.refresh() }
+    LaunchedEffect(pendingChat) {
+        if (pendingChat == null) return@LaunchedEffect
+        com.vasilisneo.trackstar.data.chat.ChatStore.pendingAthleteChat.value = null
+        com.vasilisneo.trackstar.data.chat.ChatStore.refresh()
+        if (com.vasilisneo.trackstar.data.chat.ChatStore.coachThread(com.vasilisneo.trackstar.data.chat.ChatStore.threads.value) != null) openCoachChat = true
+    }
+    if (openCoachChat) coachThread?.let { t ->
+        com.vasilisneo.trackstar.ui.screens.main.chat.ChatScreen(t.userId, t.name, t.avatarUrl, otherIsCoach = true, onClose = {
+            openCoachChat = false
+        })
+    }
     // Per-widget visibility — users add/remove dashboard widgets via the gallery + long-press menu.
     val showStepsWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowSteps", true)
     val showDietWidget = com.vasilisneo.trackstar.ui.util.rememberBooleanPref("widgetShowDiet", true)
@@ -744,7 +761,12 @@ fun WorkoutScreen(
                             .clickable { rearranging = false; drag.end() }.padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center
                     ) { Text("Done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
-                } else Box(
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
+                  if (coachThread != null) {
+                    com.vasilisneo.trackstar.ui.screens.main.chat.ChatNavButton(coachThread.unread) { openCoachChat = true }
+                    Spacer(modifier = Modifier.size(10.dp))
+                  }
+                  Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
@@ -753,6 +775,7 @@ fun WorkoutScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Filled.CalendarMonth, contentDescription = "Schedule workout", tint = Color.White, modifier = Modifier.size(18.dp))
+                  }
                 }
             }
 

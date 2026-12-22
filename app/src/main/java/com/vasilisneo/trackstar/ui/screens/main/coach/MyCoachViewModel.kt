@@ -32,6 +32,8 @@ class MyCoachViewModel : ViewModel() {
         private set
     var sharesProfile by mutableStateOf(false)
         private set
+    var sharesNotes by mutableStateOf(false)
+        private set
 
     var coach by mutableStateOf<ProfileResponse?>(null)
         private set
@@ -47,16 +49,19 @@ class MyCoachViewModel : ViewModel() {
     private fun applySharing(p: ProfileResponse) {
         sharesPlan = p.sharesPlan; sharesHistory = p.sharesHistory
         sharesDiet = p.sharesDiet; sharesActivities = p.sharesActivities; sharesProfile = p.sharesProfile
+        sharesNotes = p.sharesNotes
     }
 
     /** Only the switches passed in change; the screen updates straight away. */
-    fun setSharing(plan: Boolean? = null, history: Boolean? = null, diet: Boolean? = null, activities: Boolean? = null, profile: Boolean? = null) {
+    fun setSharing(plan: Boolean? = null, history: Boolean? = null, diet: Boolean? = null, activities: Boolean? = null, profile: Boolean? = null, notes: Boolean? = null) {
         plan?.let { sharesPlan = it }; history?.let { sharesHistory = it }
         diet?.let { sharesDiet = it }; activities?.let { sharesActivities = it }; profile?.let { sharesProfile = it }
+        notes?.let { sharesNotes = it }
         viewModelScope.launch {
             val r = profileRepo.updateProfile(UpdateProfileRequest(
                 sharePlanWithCoach = plan, shareHistoryWithCoach = history,
                 shareDietWithCoach = diet, shareActivitiesWithCoach = activities, shareProfileWithCoach = profile,
+                shareNotesWithCoach = notes,
             ))
             if (r is ApiResult.Success) applySharing(r.data)
         }

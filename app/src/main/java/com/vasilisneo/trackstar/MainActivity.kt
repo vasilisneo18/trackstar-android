@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
         handleGroupIntent(intent)
         handleCommunityIntent(intent)
         handleTestIntent(intent)
+        handleChatIntent(intent)
         handleBookingIntent(intent)
         // Apply the saved Appearance theme before the first frame so there's no midnight→theme flash.
         loadSavedTheme(this)
@@ -888,6 +889,7 @@ class MainActivity : ComponentActivity() {
         handleGroupIntent(intent)
         handleCommunityIntent(intent)
         handleTestIntent(intent)
+        handleChatIntent(intent)
         handleBookingIntent(intent)
     }
 
@@ -944,6 +946,16 @@ class MainActivity : ComponentActivity() {
         val store = com.vasilisneo.trackstar.data.tests.TestStore
         if (intent.getStringExtra("kind") == "result") store.pendingCoachTest.value = testId
         else store.pendingMyTest.value = testId
+    }
+
+    // A tapped chat push: a message from my coach opens over Home; one from an athlete on the coach
+    // tab (MainAppScreen switches tab, the screen opens the conversation).
+    private fun handleChatIntent(intent: android.content.Intent?) {
+        if (!TokenStore(this).isLoggedIn || intent?.getStringExtra("type") != "chat") return
+        val fromId = intent.getStringExtra("fromId") ?: return
+        val store = com.vasilisneo.trackstar.data.chat.ChatStore
+        if (intent.getStringExtra("athleteId") == fromId) store.pendingCoachChat.value = fromId
+        else store.pendingAthleteChat.value = fromId
     }
 
     // Stages an activity-group link for the join sheet (logged-in users only, like coach invites).

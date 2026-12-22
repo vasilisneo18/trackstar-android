@@ -49,6 +49,7 @@ import androidx.compose.material3.Icon
 import com.vasilisneo.trackstar.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +100,8 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
     var reportSession by remember { mutableStateOf<WorkoutSessionResponse?>(null) }
     var showTemplatePicker by remember { mutableStateOf(false) }
     var pendingTemplate by remember { mutableStateOf<TemplateSummary?>(null) }
+    var showChat by remember { mutableStateOf(false) }
+    val chatThreads by com.vasilisneo.trackstar.data.chat.ChatStore.threads.collectAsState()
 
     // Hoisted so the nav-bar template button can drive it (applyTemplate) — not just the Plan tab —
     // and so the dashboard cards can summarise the plan/diet before a tab is opened.
@@ -118,6 +121,8 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
                 shared = { vm.athlete.shares(it) },
                 notSharedText = notSharedText(vm.athlete),
                 onBack = onBack, onOpen = { tab = it },
+                chatUnread = chatThreads.firstOrNull { it.userId == athleteId }?.unread ?: 0,
+                onChat = { showChat = true },
             )
         } else {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -154,6 +159,11 @@ fun AthleteDetailScreen(athleteId: String, onBack: () -> Unit) {
         ) {
             reportSession?.let { SessionReportScreen(session = it, onClose = { reportSession = null }) }
         }
+    }
+
+    if (showChat) {
+        com.vasilisneo.trackstar.ui.screens.main.chat.ChatScreen(athleteId, name, null, otherIsCoach = false, close = true,
+            onClose = { showChat = false })
     }
 
     if (showTemplatePicker) {
@@ -217,6 +227,8 @@ private fun AthleteDashboard(
     shared: (AthleteTab) -> Boolean,
     notSharedText: String,
     onBack: () -> Unit,
+    chatUnread: Int = 0,
+    onChat: () -> Unit = {},
     onOpen: (AthleteTab) -> Unit,
 ) {
     val weekSessions = planVm.weekPlannedSessions
@@ -252,7 +264,9 @@ private fun AthleteDashboard(
     val progressDetail = if (trackedCount == 0) null else if (trackedCount == 1) tr("1 exercise tracked") else trf("%s exercises tracked", trackedCount)
     val profileDetail = notes.injuries.trim().takeIf { it.isNotEmpty() }?.let { trf("Injuries: %s", it) }
 
-    CollapsingTitleScaffold(title = name, onBack = onBack) {
+    CollapsingTitleScaffold(title = name, onBack = onBack, actions = {
+        com.vasilisneo.trackstar.ui.screens.main.chat.ChatNavButton(chatUnread, onChat)
+    }) {
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 email?.takeIf { it.isNotBlank() }?.let {

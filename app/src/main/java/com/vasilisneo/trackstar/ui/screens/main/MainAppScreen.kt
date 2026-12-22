@@ -222,10 +222,13 @@ fun MainAppScreen(
     // A tapped test push: Home for a test set for me, the coach tab for an athlete's result.
     val pendingMyTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingMyTest.collectAsState()
     val pendingCoachTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingCoachTest.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(pendingMyTest, pendingCoachTest) {
+    // A tapped chat push: Home for my coach's message, the coach tab for an athlete's.
+    val pendingCoachChat by com.vasilisneo.trackstar.data.chat.ChatStore.pendingCoachChat.collectAsState()
+    val pendingAthleteChat by com.vasilisneo.trackstar.data.chat.ChatStore.pendingAthleteChat.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingMyTest, pendingCoachTest, pendingCoachChat, pendingAthleteChat) {
         val route = when {
-            pendingCoachTest != null && isCoach -> "myteam"
-            pendingMyTest != null -> "workout"
+            (pendingCoachTest != null || pendingCoachChat != null) && isCoach -> "myteam"
+            pendingMyTest != null || pendingAthleteChat != null -> "workout"
             else -> null
         } ?: return@LaunchedEffect
         if (tabNavController.currentDestination?.route != route) {

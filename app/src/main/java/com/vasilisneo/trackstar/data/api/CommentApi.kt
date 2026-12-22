@@ -54,4 +54,5 @@ data class AddCommentRequest(
     val text: String,
     val authorName: String,
     val authorRole: String,
+    val exerciseName: String? = null,   // shown on the comment's copy in the coach chat
 )

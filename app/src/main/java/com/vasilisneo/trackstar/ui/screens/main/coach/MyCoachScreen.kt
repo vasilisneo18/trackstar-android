@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.vasilisneo.trackstar.ui.components.SettingsGroup
@@ -139,6 +140,10 @@ private fun SharingSection(viewModel: MyCoachViewModel, coachFirstName: String?)
             SettingsRowDivider()
             SettingsToggleRow(Icons.Filled.Person, "Profile details", viewModel.sharesProfile,
                 subtitle = "Your age, gender, height and weight.", iconBesideTitle = true) { viewModel.setSharing(profile = it) }
+            SettingsRowDivider()
+            SettingsToggleRow(Icons.AutoMirrored.Filled.Chat, "Notes in chat", viewModel.sharesNotes,
+                subtitle = "Your exercise comments and set notes go to your coach chat, with the exercise or set they're about.",
+                iconBesideTitle = true) { viewModel.setSharing(notes = it) }
         }
         Text(
             "Bookings, tests and check-ins are always shared with your coach.",

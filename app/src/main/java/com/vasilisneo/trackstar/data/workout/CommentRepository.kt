@@ -15,8 +15,8 @@ open class CommentRepository {
     open suspend fun getWeekComments(weekIdentifier: String): ApiResult<List<ExerciseComment>> =
         apiCall { api.getWeekComments(weekIdentifier) }
 
-    suspend fun getExerciseComments(exerciseId: String, weekIdentifier: String): ApiResult<List<ExerciseComment>> =
-        apiCall { api.getExerciseComments(exerciseId, weekIdentifier) }
+    suspend fun getExerciseComments(exerciseId: String, weekIdentifier: String, userId: String? = null): ApiResult<List<ExerciseComment>> =
+        apiCall { api.getExerciseComments(exerciseId, weekIdentifier, userId) }
 
     suspend fun addComment(exerciseId: String, request: AddCommentRequest): ApiResult<ExerciseComment> =
         apiCall { api.addComment(exerciseId, request) }
