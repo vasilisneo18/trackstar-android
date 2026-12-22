@@ -150,7 +150,8 @@ fun ChatInboxScreen(onClose: () -> Unit) {
                                 color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center)
                         }
                     else ->
-                        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill)) {
+                        // A plain list: a hairline under the name, none under the picture.
+                        Column(Modifier.fillMaxWidth()) {
                             threads.forEachIndexed { i, t ->
                                 ThreadRow(t) { open = t }
                                 if (i < threads.lastIndex) Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -175,7 +176,7 @@ private fun ThreadRow(thread: ChatThread, onClick: () -> Unit) {
             if (last.senderId == me) trf("You: %s", text) else text
         }
     }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         UserAvatar(thread.avatarUrl, thread.initials, size = 46.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -309,7 +310,11 @@ fun ChatScreen(otherId: String, name: String, avatarUrl: String?, otherIsCoach: 
                             modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp))
                     }
                     val grouped = prev != null && prev.senderId == m.senderId && m.createdAt - prev.createdAt < 120_000
+                    // Their picture beside the last message of a run, like iOS.
+                    val next = messages.getOrNull(i + 1)
+                    val lastOfRun = next == null || next.senderId != m.senderId || next.createdAt - m.createdAt >= 120_000
                     MessageBubble(m, mine = m.senderId == me, showRead = m.id == lastMine && m.readAt != null,
+                        avatarUrl = avatarUrl, initials = initialsOf(name), showAvatar = lastOfRun,
                         modifier = Modifier.padding(top = if (grouped) 3.dp else 10.dp),
                         onOpenExercise = { openExercise = it },
                         onDelete = {
@@ -375,11 +380,19 @@ private fun Composer(draft: String, onDraft: (String) -> Unit, sending: Boolean,
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(message: ChatMessage, mine: Boolean, showRead: Boolean, modifier: Modifier = Modifier,
+                          avatarUrl: String? = null, initials: String = "", showAvatar: Boolean = false,
                           onOpenExercise: (ChatRef) -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
-    Row(modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom) {
         if (mine) Spacer(Modifier.size(48.dp))
+        if (!mine) {
+            // Level with the bubble, above the time under it.
+            Box(Modifier.padding(bottom = 20.dp).size(30.dp)) {
+                if (showAvatar) UserAvatar(avatarUrl, initials, size = 30.dp)
+            }
+        }
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.weight(1f, fill = false)) {
             Box {
                 Column(Modifier.clip(RoundedCornerShape(20.dp))
