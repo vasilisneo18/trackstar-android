@@ -104,6 +104,9 @@ fun ExerciseCommentsSheet(
         if (comments.isNotEmpty()) listState.animateScrollToItem(comments.lastIndex)
     }
 
+    // An athlete's comment goes to the coach chat when ticked (a coach's always does).
+    val canShare = authorRole == "athlete" && com.vasilisneo.trackstar.ui.screens.main.chat.canShareWithCoach()
+
     fun send() {
         val text = input.trim()
         if (text.isEmpty() || isSending) return
@@ -111,7 +114,12 @@ fun ExerciseCommentsSheet(
         isSending = true
         scope.launch {
             val req = AddCommentRequest(weekIdentifier = weekIdentifier, userId = athleteId, text = text, authorName = authorName,
-                authorRole = authorRole, exerciseName = exerciseName)
+                authorRole = authorRole, exerciseName = exerciseName,
+                shareWithCoach = when {
+                    canShare -> com.vasilisneo.trackstar.ui.screens.main.chat.NoteSharing.isOn
+                    authorRole == "athlete" -> false
+                    else -> null
+                })
             when (val r = repo.addComment(exerciseId, req)) {
                 is ApiResult.Success -> { comments = comments + r.data; onCommentsUpdated(comments) }
                 is ApiResult.Error -> Unit
@@ -205,6 +213,11 @@ fun ExerciseCommentsSheet(
                         onLongPress = { deleting = comment },
                     )
                 }
+            }
+
+            if (canShare && input.isNotBlank()) {
+                com.vasilisneo.trackstar.ui.screens.main.chat.ShareWithCoachCheckbox(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp))
             }
 
             // Input bar

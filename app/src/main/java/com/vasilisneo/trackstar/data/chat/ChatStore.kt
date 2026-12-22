@@ -51,7 +51,8 @@ data class ChatRef(
     val setId: String? = null,
     val setIndex: Int? = null,
     val detail: String? = null,   // what the set logged, e.g. "8 reps @ 80 kg"
-    val date: String? = null,
+    val date: String? = null,     // the workout's (set) or the plan session's (exercise) day, yyyy-MM-dd
+    val sessionTitle: String? = null,
 ) {
     val isSet: Boolean get() = kind == "set"
 }

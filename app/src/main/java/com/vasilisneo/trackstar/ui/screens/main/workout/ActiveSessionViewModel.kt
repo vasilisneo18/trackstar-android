@@ -1,5 +1,6 @@
 package com.vasilisneo.trackstar.ui.screens.main.workout
 
+import com.vasilisneo.trackstar.ui.screens.main.chat.NoteSharing
 import com.vasilisneo.trackstar.ui.i18n.trf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ class ActiveSessionViewModel(
         val startedAtMs: Long,
         val loggedSets: Map<String, LoggedSet>,
         val setNotes: Map<String, String>,
+        val sharedNoteIds: List<String>? = null,
         val skippedSetIds: List<String>,
         val restEndsAtWallMs: Long?,
         val restTotalSeconds: Int,
@@ -128,6 +130,8 @@ class ActiveSessionViewModel(
         private set
     /** Optional note per set, typed in the log sheet — saved with the set's result. */
     var setNotes by mutableStateOf<Map<String, String>>(emptyMap())
+    /** Sets whose note is shared with the coach ("Share with coach" ticked). */
+    var sharedNoteIds by mutableStateOf<Set<String>>(emptySet())
         private set
     /** Sets the athlete skipped: handled (the session can finish) but without a result. */
     var skippedSetIds by mutableStateOf<Set<String>>(emptySet())
@@ -256,6 +260,7 @@ class ActiveSessionViewModel(
             if (durationSet?.id in removed) cancelDurationHelper()
             loggedSets = loggedSets - removed
             setNotes = setNotes - removed
+            sharedNoteIds = sharedNoteIds - removed
             skippedSetIds = skippedSetIds - removed
         }
         val fixed = edited.copy(sets = newSets)
@@ -292,6 +297,7 @@ class ActiveSessionViewModel(
             planned = draft.planned
             loggedSets = draft.loggedSets
             setNotes = draft.setNotes
+            sharedNoteIds = draft.sharedNoteIds.orEmpty().toSet()
             skippedSetIds = draft.skippedSetIds.toSet()
             isLoading = false
             val restLeft = draft.restEndsAtWallMs?.let { ((it - System.currentTimeMillis()) / 1000).toInt() } ?: 0
@@ -389,11 +395,13 @@ class ActiveSessionViewModel(
         }
     }
 
-    /** Keeps the set's note; a blank one clears it (e.g. deleted while correcting the set). */
+    /** Keeps the set's note, shared with the coach as the "Share with coach" tick was left; a blank
+     *  one clears it (e.g. deleted while correcting the set). */
     fun setNote(set: ExerciseSet, note: String) {
         val setId = set.id ?: return
         val trimmed = note.trim()
         setNotes = if (trimmed.isEmpty()) setNotes - setId else setNotes + (setId to trimmed)
+        sharedNoteIds = if (trimmed.isNotEmpty() && NoteSharing.isOn) sharedNoteIds + setId else sharedNoteIds - setId
     }
 
     /** Corrects a set that's already logged or skipped — no rest, nothing else moves. iOS: updateLoggedSet. */
@@ -617,7 +625,7 @@ class ActiveSessionViewModel(
     private fun saveDraftIfChanged() {
         if (!persists || ended || isLoading || loadError) return
         val userId = com.vasilisneo.trackstar.data.auth.AuthTokenHolder.userId ?: return
-        val fingerprint = listOf(exercises, loggedSets, setNotes, skippedSetIds, currentRestSetId,
+        val fingerprint = listOf(exercises, loggedSets, setNotes, sharedNoteIds, skippedSetIds, currentRestSetId,
             restTotalSeconds, restEndsAtWallMs, title).hashCode()
         if (fingerprint == lastSavedFingerprint) return
         // The first save after loading (or bringing a draft back) isn't the athlete doing anything.
@@ -628,7 +636,7 @@ class ActiveSessionViewModel(
             WorkoutDraft(
                 userId = userId, date = date.toString(), sessionId = sessionId, title = title,
                 exercises = exercises, planned = planned, startedAtMs = startedAtMs,
-                loggedSets = loggedSets, setNotes = setNotes, skippedSetIds = skippedSetIds.toList(),
+                loggedSets = loggedSets, setNotes = setNotes, sharedNoteIds = sharedNoteIds.toList(), skippedSetIds = skippedSetIds.toList(),
                 restEndsAtWallMs = restEndsAtWallMs, restTotalSeconds = restTotalSeconds,
                 currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs,
             ),
@@ -652,6 +660,7 @@ class ActiveSessionViewModel(
                     actualPerformance = logged?.let { ActualPerformance(it.frequencyValue, it.resistanceValue) },
                     configuredRestSeconds = set.restSeconds ?: 0,
                     note = set.id?.let { setNotes[it] },
+                    shareWithCoach = set.id?.let { id -> if (setNotes[id] == null) null else id in sharedNoteIds },
                     setType = set.setType ?: "Normal",
                 )
             }

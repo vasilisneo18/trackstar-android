@@ -6,6 +6,7 @@ package com.vasilisneo.trackstar.ui.screens.main.workout
 // button. Native Android bottom sheet container (ModalBottomSheet), not a literal SwiftUI sheet.
 
 import com.vasilisneo.trackstar.ui.i18n.trf
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -196,17 +197,21 @@ private fun RepStepper(count: Int, onDecrement: () -> Unit, onIncrement: () -> U
     }
 }
 
-/** "Note" row — an optional free-text note saved with the set (iOS: LogSetSheet.noteField). */
+/** "Note" row — an optional free-text note saved with the set, with the "Share with coach" tick
+ *  once something's typed (iOS: LogSetSheet.noteField). */
 @Composable
 internal fun LogNoteField(note: String, onNoteChange: (String) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val canShare = com.vasilisneo.trackstar.ui.screens.main.chat.canShareWithCoach()
+    Column(
+        horizontalAlignment = Alignment.End,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(RowBackground)
             .padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            .animateContentSize()
     ) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text("Note", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.55f))
         Spacer(modifier = Modifier.weight(1f))
         OutlinedTextField(
@@ -230,6 +235,12 @@ internal fun LogNoteField(note: String, onNoteChange: (String) -> Unit) {
             ),
             modifier = Modifier.widthIn(max = 240.dp),
         )
+    }
+    // Ticked when logged: the note goes to the coach chat when the workout is saved.
+    if (canShare && note.isNotBlank()) {
+        com.vasilisneo.trackstar.ui.screens.main.chat.ShareWithCoachCheckbox(
+            Modifier.padding(end = 16.dp, top = 2.dp, bottom = 10.dp))
+    }
     }
 }
 

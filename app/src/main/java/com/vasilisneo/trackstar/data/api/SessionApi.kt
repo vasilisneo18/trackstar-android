@@ -70,6 +70,8 @@ data class SetResult(
     val completedAtSeconds: Int? = null,
     val durationSeconds: Int? = null,
     val note: String? = null,
+    /** The note goes to the coach chat ("Share with coach" ticked). null when there's no note. */
+    val shareWithCoach: Boolean? = null,
     val setType: String,
 )
 

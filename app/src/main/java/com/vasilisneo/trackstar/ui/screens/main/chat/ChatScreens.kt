@@ -348,7 +348,7 @@ private fun EmptyConversation(name: String, avatarUrl: String?, otherIsCoach: Bo
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         UserAvatar(avatarUrl, initialsOf(name), size = 64.dp)
         RawText(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        Text(if (otherIsCoach) "Message your coach. If you turn on Notes in chat, your exercise comments and set notes show up here too."
+        Text(if (otherIsCoach) "Message your coach. Exercise comments and set notes you tick Share with coach on show up here too."
              else "Start the conversation. Exercise comments and the notes they share from workouts show up here too.",
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center)
     }
@@ -423,8 +423,12 @@ private fun RefCard(ref: ChatRef, onOpenExercise: (ChatRef) -> Unit) {
     val subtitle = if (!ref.isSet) tr("Exercise comment") else listOfNotNull(
         ref.setIndex?.let { trf("Set %s", it) },
         ref.detail?.ifBlank { null },
-        ref.date?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }.getOrNull() },
     ).joinToString(" · ").ifEmpty { tr("Set note") }
+    // The session and its day: "Push day · Tue 22 Dec".
+    val sessionLine = listOfNotNull(
+        ref.sessionTitle?.ifBlank { null },
+        ref.date?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) }.getOrNull() },
+    ).joinToString(" · ").ifEmpty { null }
     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.2f))
         .let { if (opens) it.clickable { onOpenExercise(ref) } else it }.padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -435,6 +439,9 @@ private fun RefCard(ref: ChatRef, onOpenExercise: (ChatRef) -> Unit) {
             RawText(ref.exerciseName ?: tr("Exercise"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             RawText(subtitle, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            sessionLine?.let {
+                RawText(it, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
     }

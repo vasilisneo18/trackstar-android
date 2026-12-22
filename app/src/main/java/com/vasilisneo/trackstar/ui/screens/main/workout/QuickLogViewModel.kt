@@ -55,6 +55,8 @@ class QuickLogViewModel(
         private set
     /** Optional note per set, typed in the log sheet — saved with the set's result. */
     var setNotes by mutableStateOf<Map<String, String>>(emptyMap())
+    /** Sets whose note is shared with the coach ("Share with coach" ticked). */
+    var sharedNoteIds by mutableStateOf<Set<String>>(emptySet())
         private set
     var bulkLoggedExerciseIds by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -118,7 +120,10 @@ class QuickLogViewModel(
     fun logSet(set: ExerciseSet, reps: Int?, weight: String?, durationText: String?, distanceText: String?, note: String = "") {
         val setId = set.id ?: return
         val trimmed = note.trim()
-        if (trimmed.isNotEmpty()) setNotes = setNotes + (setId to trimmed)
+        if (trimmed.isNotEmpty()) {
+            setNotes = setNotes + (setId to trimmed)
+            sharedNoteIds = if (com.vasilisneo.trackstar.ui.screens.main.chat.NoteSharing.isOn) sharedNoteIds + setId else sharedNoteIds - setId
+        }
         val freq = when {
             durationText != null -> FrequencyValue(duration = durationText)
             distanceText != null -> FrequencyValue(distance = distanceText)
@@ -204,6 +209,7 @@ class QuickLogViewModel(
                     actualPerformance = logged?.let { ActualPerformance(it.frequencyValue, it.resistanceValue) },
                     configuredRestSeconds = set.restSeconds ?: 0,
                     note = set.id?.let { setNotes[it] },
+                    shareWithCoach = set.id?.let { id -> if (setNotes[id] == null) null else id in sharedNoteIds },
                     setType = set.setType ?: "Normal",
                 )
             }

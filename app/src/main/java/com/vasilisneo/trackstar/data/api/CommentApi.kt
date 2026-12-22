@@ -55,4 +55,5 @@ data class AddCommentRequest(
     val authorName: String,
     val authorRole: String,
     val exerciseName: String? = null,   // shown on the comment's copy in the coach chat
+    val shareWithCoach: Boolean? = null, // athlete: copy to the coach chat ("Share with coach" ticked); null for a coach's
 )
