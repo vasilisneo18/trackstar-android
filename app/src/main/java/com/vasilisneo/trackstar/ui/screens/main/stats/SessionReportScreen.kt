@@ -195,20 +195,21 @@ private fun ExerciseDetailCard(ex: ExerciseSummary) {
             Text(ex.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
             Text(trf("%1\$s/%2\$s sets", done, total), fontSize = 13.sp, color = if (done == total && total > 0) Green else Color.White.copy(alpha = 0.45f))
         }
-        ex.sets.forEach { result ->
+        // Numbered by position: workouts saved from the watch alone once counted sets from 0.
+        ex.sets.forEachIndexed { i, result ->
             Divider()
-            SetRow(result)
+            SetRow(result, number = i + 1)
         }
     }
 }
 
 @Composable
-private fun SetRow(result: SetResult) {
+private fun SetRow(result: SetResult, number: Int) {
     val logged = result.actualPerformance != null
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         StatusIcon(logged, Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(trf("Set %s", result.index), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.4f))
+            Text(trf("Set %s", number), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.4f))
             if (!logged) {
                 Text("Skipped", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.25f))
             } else {
