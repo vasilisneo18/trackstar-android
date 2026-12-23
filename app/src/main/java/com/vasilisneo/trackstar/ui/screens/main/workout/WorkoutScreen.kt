@@ -181,6 +181,8 @@ fun WorkoutScreen(
     // Tests from the coach: waiting on a result (today on), and results logged on the day shown.
     val myTests by com.vasilisneo.trackstar.data.tests.TestStore.myTests.collectAsState()
     val openTests = myTests.openForMe()
+    val myChallenges by com.vasilisneo.trackstar.data.tests.TestStore.myChallenges.collectAsState()
+    val doneChallenges = com.vasilisneo.trackstar.data.tests.TestStore.doneChallenges(myChallenges)
     val testsDoneOnDay = myTests.doneOn(selectedDate)
     var openMyTest by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val pendingTest by com.vasilisneo.trackstar.data.tests.TestStore.pendingMyTest.collectAsState()
@@ -630,7 +632,8 @@ fun WorkoutScreen(
                 DayDoneCard(dayDoneItems, day = selectedDate,
                     title = if (selectedDate == today) tr("Today")
                         else selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMM", java.util.Locale.getDefault())),
-                    onOpenWorkout = { reportSession = it }, onOpenActivity = { openedActivity = it })
+                    onOpenWorkout = { reportSession = it }, onOpenActivity = { openedActivity = it },
+                    onContinue = { s, live -> if (live && activeSession != null) continueBusy = true else onContinueWorkout(s, live) })
             }
             // Coach: the sessions they run on this day (the same strip as the coach tab's Session
             // booking tile); tap for the schedule on that day.
@@ -655,9 +658,11 @@ fun WorkoutScreen(
                 com.vasilisneo.trackstar.ui.screens.main.tests.MyTestResultsDayCard(testsDoneOnDay, onOpen = { openMyTest = it.id to false })
             }
             // Tests the coach set that are waiting on a result.
-            if (!isPast && openTests.isNotEmpty()) item(key = "tests-open") {
+            // …and the challenges I've done, with my place.
+            if (!isPast && (openTests.isNotEmpty() || doneChallenges.isNotEmpty())) item(key = "tests-open") {
                 com.vasilisneo.trackstar.ui.screens.main.tests.MyTestsHomeCard(openTests,
-                    onOpen = { openMyTest = it.id to false }, onLog = { openMyTest = it.id to true })
+                    onOpen = { openMyTest = it.id to false }, onLog = { openMyTest = it.id to true },
+                    challenges = doneChallenges, onOpenChallenge = { openMyTest = it.id to false })
             }
             // The widgets: one full width, or two side by side (a partner that isn't showing leaves
             // the other full width).
@@ -924,11 +929,7 @@ fun WorkoutScreen(
     }
     reportSession?.let { s ->
         com.vasilisneo.trackstar.ui.screens.main.activity.AppSheet(onDismissRequest = { reportSession = null }) {
-            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { reportSession = null },
-                onContinue = { live ->
-                    reportSession = null
-                    if (live && activeSession != null) continueBusy = true else onContinueWorkout(s, live)
-                })
+            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { reportSession = null })
         }
     }
 

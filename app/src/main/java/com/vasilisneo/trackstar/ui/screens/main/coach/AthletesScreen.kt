@@ -285,7 +285,7 @@ fun AthletesScreen(
                 if (athletes.isEmpty()) CoachWidgetSample(w)
                 else TeamWeekWidget(planned = viewModel.teamPlannedByDay, done = viewModel.teamCompletedByDay, today = viewModel.todayIndex)
             CoachWidget.Tests -> com.vasilisneo.trackstar.ui.screens.main.tests.TestsWidget(
-                onOpen = { openTest = it.id }, onNew = { showNewTest = true }, onShowAll = { showTests = true },
+                onOpen = { openTest = it }, onNew = { showNewTest = true }, onShowAll = { showTests = true },
                 onLeaderboards = { showBoards = true })
         }
     }

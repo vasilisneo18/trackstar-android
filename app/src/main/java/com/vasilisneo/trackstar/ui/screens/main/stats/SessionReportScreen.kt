@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
@@ -65,13 +64,8 @@ private val Green = Color(0xFF34C759)
 private val SupersetCyan = Color(0xFF64D2FF)
 
 @Composable
-fun SessionReportScreen(
-    session: WorkoutSessionResponse, onClose: () -> Unit, onDelete: (() -> Unit)? = null,
-    /** Home only: finished too soon — carry on live (true) or quick log the sets left (false). */
-    onContinue: ((live: Boolean) -> Unit)? = null,
-) {
+fun SessionReportScreen(session: WorkoutSessionResponse, onClose: () -> Unit, onDelete: (() -> Unit)? = null) {
     var confirmDelete by remember { mutableStateOf(false) }
-    var showContinueOptions by remember { mutableStateOf(false) }
     val title = session.sessionData?.title?.trim().orEmpty()
     val exercises = session.sessionData?.exercises.orEmpty()
     val units = remember(session) { exercises.groupedSummaries() }
@@ -126,17 +120,6 @@ fun SessionReportScreen(
                 ReportStatCard("Exercises", "${exercises.size}", Modifier.weight(1f))
             }
 
-            if (onContinue != null && completedSets < totalSets) {
-                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(com.vasilisneo.trackstar.ui.theme.TrackstarAccent)
-                        .clickable { showContinueOptions = true }.padding(vertical = 15.dp)) {
-                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Continue workout", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
-            }
-
             if (shareable != null && communityOn) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill)
@@ -182,25 +165,6 @@ fun SessionReportScreen(
                 }
             }
         }
-    }
-
-    if (showContinueOptions && onContinue != null) {
-        val left = totalSets - completedSets
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showContinueOptions = false },
-            title = { Text("Continue workout") },
-            text = { Text(if (left == 1) "1 set wasn't logged." else trf("%s sets weren't logged.", left)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showContinueOptions = false; onContinue(true) }) {
-                    Text("Resume live session")
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showContinueOptions = false; onContinue(false) }) {
-                    Text("Quick log the rest")
-                }
-            },
-        )
     }
 
     if (confirmDelete && onDelete != null) {

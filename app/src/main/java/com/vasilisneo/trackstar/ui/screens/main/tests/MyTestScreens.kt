@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text as RawText
 import com.vasilisneo.trackstar.data.auth.ApiResult
 import com.vasilisneo.trackstar.data.tests.CoachTestView
+import com.vasilisneo.trackstar.data.tests.TestBoard
 import com.vasilisneo.trackstar.data.tests.TestMeasure
 import com.vasilisneo.trackstar.data.tests.TestRanking
 import com.vasilisneo.trackstar.data.tests.TestResultView
@@ -91,12 +92,20 @@ private fun CardTitle(title: String, color: Color) {
 
 // MARK: - Home cards
 
-/** "Test from your coach": the tests still waiting on my result, with a Log result button each. */
+/** "Test from your coach": the tests still waiting on my result, with a Log result button each,
+ *  then the challenges I've done with my place. */
 @Composable
-fun MyTestsHomeCard(tests: List<CoachTestView>, onOpen: (CoachTestView) -> Unit, onLog: (CoachTestView) -> Unit, modifier: Modifier = Modifier) {
+fun MyTestsHomeCard(
+    tests: List<CoachTestView>, onOpen: (CoachTestView) -> Unit, onLog: (CoachTestView) -> Unit, modifier: Modifier = Modifier,
+    challenges: List<TestBoard> = emptyList(), onOpenChallenge: (TestBoard) -> Unit = {},
+) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill)) {
         Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp)) {
-            CardTitle(if (tests.size == 1) "Test from your coach" else "Tests from your coach", Color.White.copy(alpha = 0.45f))
+            CardTitle(when {
+                tests.isEmpty() -> if (challenges.size == 1) "Your challenge" else "Your challenges"
+                tests.size == 1 -> "Test from your coach"
+                else -> "Tests from your coach"
+            }, Color.White.copy(alpha = 0.45f))
         }
         tests.take(2).forEach { test ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -117,7 +126,34 @@ fun MyTestsHomeCard(tests: List<CoachTestView>, onOpen: (CoachTestView) -> Unit,
             Text(trf("%d more on Stats", tests.size - 2), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 4.dp))
         }
+        challenges.take(2).forEach { ChallengeRow(it) { onOpenChallenge(it) } }
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+/** A challenge I've done: my place, my result, and who leads. */
+@Composable
+private fun ChallengeRow(board: TestBoard, onClick: () -> Unit) {
+    val measure = board.measureKind
+    val leader = board.leaders.orEmpty().firstOrNull()
+    val mine = board.myResult?.let { measure.format(it.value) }
+    val leads = leader?.takeIf { it.athleteId != board.myResult?.athleteId }?.let {
+        trf("%1\$s leads with %2\$s", it.athleteName?.split(" ")?.firstOrNull()?.ifBlank { null } ?: tr("Athlete"), measure.format(it.value))
+    } ?: if (board.myRank == 1) tr("You're in the lead") else null
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        val rank = board.myRank
+        if (rank != null) TestPlaceBadge(rank, 40.dp)
+        else Box(Modifier.size(40.dp).clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.EmojiEvents, null, tint = TestMedal.gold, modifier = Modifier.size(17.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            RawText(board.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            RawText(listOfNotNull(mine, leads).joinToString(" · "), fontSize = 12.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.5f))
+        }
+        RawText("${board.resultsCount}/${board.assignedCount}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.5f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
     }
 }
 

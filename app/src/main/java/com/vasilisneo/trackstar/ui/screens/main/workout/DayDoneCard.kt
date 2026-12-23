@@ -27,6 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +95,8 @@ fun DayDoneCard(
     title: String,
     onOpenWorkout: (WorkoutSessionResponse) -> Unit,
     onOpenActivity: (RecordedActivity) -> Unit,
+    /** A workout finished too soon (sets left): carry on live (true) or quick log the rest (false). */
+    onContinue: ((WorkoutSessionResponse, live: Boolean) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val list = remember(items) { items.sortedByDescending { it.startMillis } }
@@ -108,7 +112,8 @@ fun DayDoneCard(
             when (val item = list[page]) {
                 is DayDoneItem.Activity ->
                     com.vasilisneo.trackstar.ui.screens.main.activity.ActivityCarouselPage(item.activity, onOpenActivity)
-                is DayDoneItem.Workout -> WorkoutPage(item.session, item.session.movedNote(day)) { onOpenWorkout(item.session) }
+                is DayDoneItem.Workout -> WorkoutPage(item.session, item.session.movedNote(day),
+                    onContinue = onContinue?.takeIf { item.session.hasSetsLeft }?.let { c -> { live: Boolean -> c(item.session, live) } }) { onOpenWorkout(item.session) }
             }
         }
         if (list.size > 1) {
@@ -123,7 +128,7 @@ fun DayDoneCard(
 
 /** Title and start time, then time / sets / exercises, then the exercises where an activity has its map. */
 @Composable
-private fun WorkoutPage(session: WorkoutSessionResponse, note: String?, onOpen: () -> Unit) {
+private fun WorkoutPage(session: WorkoutSessionResponse, note: String?, onContinue: ((live: Boolean) -> Unit)? = null, onOpen: () -> Unit) {
     val data = session.sessionData
     val exercises = data?.exercises.orEmpty()
     val total = exercises.sumOf { it.sets.size }
@@ -156,8 +161,21 @@ private fun WorkoutPage(session: WorkoutSessionResponse, note: String?, onOpen: 
                     fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.3f),
-                modifier = Modifier.size(20.dp))
+            if (onContinue != null) {
+                // "Continue": resume live or quick log the sets left.
+                var menu by remember { androidx.compose.runtime.mutableStateOf(false) }
+                Box {
+                    Text("Continue", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TrackstarAccent,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(horizontal = 4.dp, vertical = 8.dp))
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Resume live session") }, onClick = { menu = false; onContinue(true) })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Quick log the rest") }, onClick = { menu = false; onContinue(false) })
+                    }
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.3f),
+                    modifier = Modifier.size(20.dp))
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             listOf(

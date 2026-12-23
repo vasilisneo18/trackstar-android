@@ -90,6 +90,7 @@ import com.vasilisneo.trackstar.data.auth.ApiResult
 import com.vasilisneo.trackstar.data.tests.CoachTestRequest
 import com.vasilisneo.trackstar.data.tests.CoachTestView
 import com.vasilisneo.trackstar.data.tests.TestMeasure
+import com.vasilisneo.trackstar.data.tests.TestBoard
 import com.vasilisneo.trackstar.data.tests.TestPerson
 import com.vasilisneo.trackstar.data.tests.TestPreset
 import com.vasilisneo.trackstar.data.tests.TestRanking
@@ -129,9 +130,13 @@ internal val TestMeasure.icon: ImageVector
  * with how many athletes have done it.
  */
 @Composable
-fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: () -> Unit, onLeaderboards: () -> Unit, modifier: Modifier = Modifier) {
+fun TestsWidget(onOpen: (testId: String) -> Unit, onNew: () -> Unit, onShowAll: () -> Unit, onLeaderboards: () -> Unit, modifier: Modifier = Modifier) {
     val all by TestStore.coachTests.collectAsState()
-    val active = all.filterNot { it.isComplete }
+    val challenges by TestStore.coachChallenges.collectAsState()
+    // The open tests (a challenge shows its leaders), then the last few finished challenges.
+    val boards = challenges.associateBy { it.id }
+    val active: List<WidgetPage> = all.filterNot { it.isComplete }.map { WidgetPage(it, boards[it.id]) } +
+        TestStore.finishedChallenges(challenges, all).take(3).map { WidgetPage(null, it) }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardFill).padding(10.dp)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))) {
             // Light gold fading into graphite, with a large faded medal in the corner.
@@ -168,10 +173,10 @@ fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: (
                         Text(if (all.isEmpty()) "Test your athletes" else "No open tests", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text("A 1RM, a timed run, max reps… then retest to see who's improved.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
                     }
-                    active.size == 1 -> TestPage(active.first()) { onOpen(active.first()) }
+                    active.size == 1 -> WidgetPageView(active.first(), onOpen)
                     else -> {
                         val pager = rememberPagerState { active.size }
-                        HorizontalPager(pager, modifier = Modifier.fillMaxWidth()) { i -> TestPage(active[i]) { onOpen(active[i]) } }
+                        HorizontalPager(pager, modifier = Modifier.fillMaxWidth()) { i -> WidgetPageView(active[i], onOpen) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                             repeat(active.size) { i ->
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i == pager.currentPage) 0.8f else 0.25f)))
@@ -180,6 +185,59 @@ fun TestsWidget(onOpen: (CoachTestView) -> Unit, onNew: () -> Unit, onShowAll: (
                     }
                 }
             }
+        }
+    }
+}
+
+/** A page of the widget: an open test (with its board when it's a challenge), or a finished challenge. */
+private class WidgetPage(val test: CoachTestView?, val board: TestBoard?)
+
+@Composable
+private fun WidgetPageView(page: WidgetPage, onOpen: (String) -> Unit) {
+    val test = page.test
+    val board = page.board
+    when {
+        board != null && !board.leaders.isNullOrEmpty() -> ChallengePage(board,
+            status = if (test != null) trf("%1\$d of %2\$d done", test.resultsCount, test.assignedCount)
+                     else joinLabels(board.roundLabel, tr("Finished"), fallback = tr("Finished")),
+            overdue = test?.isOverdue == true) { onOpen(board.id) }
+        test != null -> TestPage(test) { onOpen(test.id) }
+    }
+}
+
+/** A challenge: its name and status, and the top three with their results. */
+@Composable
+private fun ChallengePage(board: TestBoard, status: String, overdue: Boolean, onClick: () -> Unit) {
+    val leaders = board.leaders.orEmpty().take(3)
+    val ranks = TestRanking.ranks(leaders)
+    Column(Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
+                Icon(board.measureKind.icon, null, tint = TestGold, modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RawText(board.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Filled.EmojiEvents, null, tint = Color(0xFFFFD60A), modifier = Modifier.size(13.dp))
+                }
+                RawText(tr("Challenge") + " · " + status, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    color = if (overdue) TestOrange else Color.White.copy(alpha = 0.6f), maxLines = 1)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            leaders.forEachIndexed { i, r ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
+                    TestPlaceBadge(ranks[i], 18.dp)
+                    Column {
+                        RawText(r.athleteName?.split(" ")?.firstOrNull()?.ifBlank { null } ?: tr("Athlete"), fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(board.measureKind.format(r.value), fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                    }
+                }
+            }
+            repeat(3 - leaders.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
