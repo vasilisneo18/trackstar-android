@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,8 +71,20 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-private const val DailyGoal = 10_000
+/** The daily step goal, set on the Steps sheet (kept on the phone); the Home cards show progress
+ *  towards it. iOS: StepGoal. */
+object StepGoal {
+    const val KEY = "steps.goal"
+    const val DEFAULT = 10_000
+    const val MIN = 2_000
+    const val MAX = 30_000
+    const val STEP = 500
+}
+
+@Composable
+private fun rememberStepGoal() = com.vasilisneo.trackstar.ui.util.rememberIntPref(StepGoal.KEY, StepGoal.DEFAULT)
 private val CardFill = Color.White.copy(alpha = 0.06f)
+private val StepsGreen = Color(0xFF34C759)
 
 // MARK: - Daily card (Workout home) — cumulative steps through the selected day
 
@@ -131,6 +146,7 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
     // A future week has no steps yet — nothing to check, so no hint.
     val noSteps = !preview && !sample && loaded && weekTotal == 0 && !weekStart.isAfter(LocalDate.now())
 
+    val goal by rememberStepGoal()
     val accent = TrackstarAccent
     val axisMax = stepsAxisMax(steps)
     val ticks = stepsTicks(steps)
@@ -153,6 +169,22 @@ fun DailyStepsCard(date: LocalDate, modifier: Modifier = Modifier, preview: Bool
             }
             Spacer(Modifier.height(4.dp))
             Text("%,d".format(steps), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            // A bar towards the daily goal, and the goal (a tick once it's reached).
+            val fraction = if (goal > 0) (steps.toFloat() / goal).coerceIn(0f, 1f) else 0f
+            val reached = fraction >= 1f
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(RoundedCornerShape(50))
+                    .background(if (reached) StepsGreen else accent))
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (reached) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = StepsGreen, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(3.dp))
+                }
+                androidx.compose.material3.Text(com.vasilisneo.trackstar.ui.i18n.trf("Goal %s", "%,d".format(goal)), fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
+            }
             Spacer(Modifier.weight(1f))
             Text("%,d this week".format(weekTotal), fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f))
         }
@@ -455,6 +487,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
         if (granted) scope.launch { steps = health.steps(date); week = health.weeklySteps(weekStart) }
     }
 
+    val goal by rememberStepGoal()
     val accent = TrackstarAccent
     Column(
         modifier = modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(20.dp)).background(CardFill)
@@ -470,7 +503,13 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.weight(1f))
         if (loaded && week.all { it == 0 } && !weekStart.isAfter(LocalDate.now())) { StepsHealthHint(granted, compact = true, available = health.isAvailable); return@Column }
-        Text("%,d".format(steps), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("%,d".format(steps), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            if (steps >= goal) Icon(Icons.Filled.CheckCircle, null, tint = StepsGreen, modifier = Modifier.padding(bottom = 6.dp).size(14.dp))
+            else androidx.compose.material3.Text("/ " + "%,d".format(goal), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.45f), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
+        }
         Text(com.vasilisneo.trackstar.ui.i18n.trf("%s this week", "%,d".format(week.sum())), fontSize = 11.sp,
             fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
         // Mini week: today's bar in accent, the rest dimmed.
@@ -480,7 +519,7 @@ fun StepsHalfTile(date: LocalDate, modifier: Modifier = Modifier) {
             week.forEachIndexed { i, v ->
                 androidx.compose.foundation.layout.Box(
                     Modifier.weight(1f).height(maxOf(4f, 22f * v / maxSteps).dp)
-                        .clip(RoundedCornerShape(50)).background(if (i == dayIndex) accent else Color.White.copy(alpha = 0.15f))
+                        .clip(RoundedCornerShape(50)).background(if (i == dayIndex) accent else if (v >= goal) StepsGreen.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.15f))
                 )
             }
         }
@@ -523,6 +562,7 @@ fun StepsDetailSheet(onClose: () -> Unit) {
     var buckets by remember { mutableStateOf<List<Pair<LocalDate, Int>>>(emptyList()) }
     var selected by remember { mutableStateOf<Int?>(null) }
     var granted by remember { mutableStateOf(true) }
+    var goal by rememberStepGoal()
     val byMonth = scale == StepsScale.Year
     val today = LocalDate.now()
 
@@ -616,6 +656,25 @@ fun StepsDetailSheet(onClose: () -> Unit) {
                     }
                 }
 
+                // The daily goal: − / + in 500s. The Home cards use it.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardFill).padding(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Daily goal", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.45f))
+                        androidx.compose.material3.Text("%,d".format(goal), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        val elapsed = buckets.filter { !it.first.isAfter(today) }
+                        if (!byMonth && elapsed.isNotEmpty()) androidx.compose.material3.Text(
+                            com.vasilisneo.trackstar.ui.i18n.trf("Reached on %1\$d of %2\$d days", elapsed.count { it.second >= goal }, elapsed.size),
+                            fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                    }
+                    StepsPeriodButton(androidx.compose.material.icons.Icons.Filled.Remove, "Lower goal", goal > StepGoal.MIN) {
+                        goal = (goal - StepGoal.STEP).coerceIn(StepGoal.MIN, StepGoal.MAX)
+                    }
+                    StepsPeriodButton(androidx.compose.material.icons.Icons.Filled.Add, "Raise goal", goal < StepGoal.MAX) {
+                        goal = (goal + StepGoal.STEP).coerceIn(StepGoal.MIN, StepGoal.MAX)
+                    }
+                }
+
                 // ‹ Last week › — back through earlier periods, forward up to the current one.
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     StepsPeriodButton(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", true) { offset -= 1 }
@@ -650,6 +709,7 @@ fun StepsDetailSheet(onClose: () -> Unit) {
                             if (scale == StepsScale.Month && (b.first.dayOfMonth - 1) % 5 != 0) "" else label(b.first, false)
                         },
                         average = if (byMonth) 0 else dailyAverage,
+                        goal = if (byMonth) 0 else goal,
                         selected = selected,
                         accent = accent,
                         onSelect = { selected = if (selected == it) null else it },
@@ -697,8 +757,8 @@ private fun StepsStat(title: String, value: Int, modifier: Modifier) {
  *  line, and tap-to-select (the others dim). */
 @Composable
 private fun StepsBarChart(values: List<Int>, labels: List<String>, average: Int, selected: Int?, accent: Color,
-                          onSelect: (Int) -> Unit, modifier: Modifier) {
-    val top = maxOf(values.maxOrNull() ?: 0, average, 1)
+                          onSelect: (Int) -> Unit, modifier: Modifier, goal: Int = 0) {
+    val top = maxOf(values.maxOrNull() ?: 0, average, goal, 1)
     val axisMax = stepsAxisMax(top)
     val ticks = stepsTicks(top)
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -743,5 +803,8 @@ private fun StepsBarChart(values: List<Int>, labels: List<String>, average: Int,
         }
         if (average > 0) drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, y(average)), Offset(plotW, y(average)), 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        // The daily goal, green.
+        if (goal > 0) drawLine(StepsGreen.copy(alpha = 0.6f), Offset(0f, y(goal)), Offset(plotW, y(goal)), 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx())))
     }
 }

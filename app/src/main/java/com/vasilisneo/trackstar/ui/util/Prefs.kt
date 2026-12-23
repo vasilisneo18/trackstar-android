@@ -26,3 +26,21 @@ fun rememberBooleanPref(key: String, default: Boolean): MutableState<Boolean> {
         }
     }
 }
+
+/** The same, for a whole number. */
+@Composable
+fun rememberIntPref(key: String, default: Int): MutableState<Int> {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("trackstar_prefs", Context.MODE_PRIVATE) }
+    return remember {
+        val backing = mutableStateOf(prefs.getInt(key, default))
+        object : MutableState<Int> by backing {
+            override var value: Int
+                get() = backing.value
+                set(v) {
+                    backing.value = v
+                    prefs.edit().putInt(key, v).apply()
+                }
+        }
+    }
+}
