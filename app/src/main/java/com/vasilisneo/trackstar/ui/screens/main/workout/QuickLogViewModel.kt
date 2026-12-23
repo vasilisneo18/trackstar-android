@@ -33,6 +33,9 @@ import java.util.UUID
 class QuickLogViewModel(
     private val date: LocalDate,
     private val sessionId: String,
+    /** A finished workout being completed (Continue workout on its report): starts with what was
+     *  logged and is saved over it. */
+    private val continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val planRepository = PlanRepository()
@@ -109,9 +112,16 @@ class QuickLogViewModel(
                         planned = session
                         title = session.title ?: "Workout"
                         exercises = session.exercises.orEmpty()
-                    } else loadError = true
+                    } else if (continuing == null) loadError = true
                 }
-                is ApiResult.Error -> loadError = true
+                is ApiResult.Error -> if (continuing == null) loadError = true
+            }
+            continuing?.let { done ->
+                title = done.sessionData?.title?.ifBlank { null } ?: title.ifBlank { "Workout" }
+                exercises = done.exercisesToContinue(exercises)
+                loggedSets = done.loggedSets()
+                setNotes = done.loggedNotes()
+                sharedNoteIds = done.sharedNoteIds()
             }
             isLoading = false
         }
@@ -176,7 +186,7 @@ class QuickLogViewModel(
     }
 
     /** Logging a past day's session: the sheet asks whether it was done that day or today. */
-    val plannedInPast: Boolean get() = date.isBefore(LocalDate.now())
+    val plannedInPast: Boolean get() = continuing == null && date.isBefore(LocalDate.now())
     val plannedWeekday: String get() = date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", java.util.Locale.getDefault()))
 
     /** @param onPlannedDay it was done on the planned day (shows there on Home), not today. */
@@ -227,15 +237,16 @@ class QuickLogViewModel(
             completedAt = nowEpoch,
             durationSeconds = 0,
             exercises = summaries,
-            planSessionId = sessionId,
+            planSessionId = sessionId.ifEmpty { null },
             title = title,
         )
-        return WorkoutSessionRequest(
+        val request = WorkoutSessionRequest(
             clientId = UUID.randomUUID().toString(),
             date = date.toString(),
             durationSeconds = 0,
             sessionData = sessionData,
         )
+        return continuing?.let { request.over(it, keepTiming = true) } ?: request
     }
 
     fun dispose() {

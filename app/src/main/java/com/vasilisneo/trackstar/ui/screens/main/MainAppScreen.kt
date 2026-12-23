@@ -76,6 +76,7 @@ import com.vasilisneo.trackstar.ui.screens.main.workout.ActiveSessionScreen
 import com.vasilisneo.trackstar.ui.screens.main.workout.ActiveSessionViewModel
 import com.vasilisneo.trackstar.ui.screens.main.workout.QuickLogSheet
 import com.vasilisneo.trackstar.ui.screens.main.workout.QuickLogViewModel
+import com.vasilisneo.trackstar.ui.screens.main.workout.plannedDate
 import com.vasilisneo.trackstar.ui.screens.main.workout.WorkoutScreen
 
 // Workout uses a custom vector drawable (ic_workout_figure) recreating iOS's overhead-press
@@ -256,6 +257,18 @@ fun MainAppScreen(
                     showBookSession = showBookEntry,
                     onStartSession = { date, sessionId -> startSession(date, sessionId) },
                     onQuickLog = { date, sessionId -> quickLog = QuickLogViewModel(date, sessionId).apply { onPlanChanged = { workoutRefreshKey++ } } },
+                    onContinueWorkout = { done, live ->
+                        val planId = done.sessionData?.planSessionId.orEmpty()
+                        if (live) {
+                            if (activeSession == null) {
+                                activeSession = ActiveSessionViewModel(done.plannedDate, planId, continuing = done)
+                                    .apply { onPlanChanged = { workoutRefreshKey++ } }
+                                showActiveFull = true
+                            }
+                        } else {
+                            quickLog = QuickLogViewModel(done.plannedDate, planId, continuing = done).apply { onPlanChanged = { workoutRefreshKey++ } }
+                        }
+                    },
                     activeSession = activeSession,
                     onResumeSession = { showActiveFull = true },
                     onStaleSessionSaved = { ActiveWorkout.end(); workoutRefreshKey++ },

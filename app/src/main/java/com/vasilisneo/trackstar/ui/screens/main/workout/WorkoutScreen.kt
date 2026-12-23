@@ -140,6 +140,8 @@ fun WorkoutScreen(
     showBookSession: Boolean = false,
     onStartSession: (date: LocalDate, sessionId: String) -> Unit = { _, _ -> },
     onQuickLog: (date: LocalDate, sessionId: String) -> Unit = { _, _ -> },
+    /** A finished workout picked back up from its report: live (true) or quick log (false). */
+    onContinueWorkout: (session: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse, live: Boolean) -> Unit = { _, _ -> },
     activeSession: ActiveSessionViewModel? = null,
     onResumeSession: () -> Unit = {},
     // A workout left over 12 hours: saved as it was, or discarded, from its card.
@@ -262,6 +264,8 @@ fun WorkoutScreen(
     }
     var openedActivity by remember { mutableStateOf<com.vasilisneo.trackstar.data.api.RecordedActivity?>(null) }
     var reportSession by remember { mutableStateOf<com.vasilisneo.trackstar.data.api.WorkoutSessionResponse?>(null) }
+    /** Continue live was tapped with another workout going. */
+    var continueBusy by remember { mutableStateOf(false) }
     val allActivities by com.vasilisneo.trackstar.data.activity.ActivityStore.activities.collectAsState()
     val activityPrefs = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
         remember { ctx.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE) }
@@ -920,9 +924,20 @@ fun WorkoutScreen(
     }
     reportSession?.let { s ->
         com.vasilisneo.trackstar.ui.screens.main.activity.AppSheet(onDismissRequest = { reportSession = null }) {
-            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { reportSession = null })
+            com.vasilisneo.trackstar.ui.screens.main.stats.SessionReportScreen(session = s, onClose = { reportSession = null },
+                onContinue = { live ->
+                    reportSession = null
+                    if (live && activeSession != null) continueBusy = true else onContinueWorkout(s, live)
+                })
         }
     }
+
+    if (continueBusy) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { continueBusy = false },
+        title = { Text("A workout is already going") },
+        text = { Text("Finish or discard it first, then continue this one.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { continueBusy = false }) { Text("OK") } },
+    )
 
     if (showCardioPicker) com.vasilisneo.trackstar.ui.screens.main.activity.CardioPickerSheet(
         last = activityPrefs.getString("cardioLastType", null)?.let { com.vasilisneo.trackstar.data.activity.ActivityType.of(it) },

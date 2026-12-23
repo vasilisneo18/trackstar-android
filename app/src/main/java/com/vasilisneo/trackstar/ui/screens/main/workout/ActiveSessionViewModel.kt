@@ -54,6 +54,8 @@ class ActiveSessionViewModel(
     demoExercises: List<ExerciseData>? = null,
     /** A workout the app was closed in the middle of, brought back (see WorkoutDraft). */
     draft: WorkoutDraft? = null,
+    /** A finished workout picked back up (Continue workout on its report): saved over it. */
+    continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
 ) {
 
     /** The workout so far, saved to the phone as it changes, so it survives the app being closed:
@@ -77,6 +79,7 @@ class ActiveSessionViewModel(
         /** When something in the workout last changed — roughly when it was left. Missing in drafts
          *  saved before it was added; the file's date stands in (see savedDraft). */
         val lastChangeAtMs: Long? = null,
+        val continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
     )
 
     companion object {
@@ -97,7 +100,10 @@ class ActiveSessionViewModel(
     /** Finished or discarded: nothing more is saved. */
     private var ended = false
     /** Wall-clock start, so the workout's time is right after the app was closed (or asleep). */
-    private val startedAtMs = draft?.startedAtMs ?: System.currentTimeMillis()
+    private val continued = continuing ?: draft?.continuing
+    /** Continuing a finished workout, the clock carries on from its length. */
+    private val startedAtMs = draft?.startedAtMs
+        ?: (System.currentTimeMillis() - (continuing?.sessionData?.durationSeconds ?: 0) * 1000L)
     /** When the workout last changed (a set logged, a rest started…) — where a left workout ends. */
     private var lastChangeAtMs = draft?.lastChangeAtMs ?: startedAtMs
     /** When the rest ends, in wall-clock time — what's saved (restEndsAt doesn't survive a restart). */
@@ -319,11 +325,19 @@ class ActiveSessionViewModel(
                         planned = session
                         title = session.title ?: "Workout"
                         exercises = session.exercises.orEmpty()
-                    } else {
+                    } else if (continued == null) {
                         loadError = true
                     }
                 }
-                is ApiResult.Error -> loadError = true
+                is ApiResult.Error -> if (continued == null) loadError = true
+            }
+            // Continuing: what was logged stays logged (the workout works without its plan too).
+            continued?.let { done ->
+                title = done.sessionData?.title?.ifBlank { null } ?: title.ifBlank { "Workout" }
+                exercises = done.exercisesToContinue(exercises)
+                loggedSets = done.loggedSets()
+                setNotes = done.loggedNotes()
+                sharedNoteIds = done.sharedNoteIds()
             }
             isLoading = false
         }
@@ -638,7 +652,7 @@ class ActiveSessionViewModel(
                 exercises = exercises, planned = planned, startedAtMs = startedAtMs,
                 loggedSets = loggedSets, setNotes = setNotes, sharedNoteIds = sharedNoteIds.toList(), skippedSetIds = skippedSetIds.toList(),
                 restEndsAtWallMs = restEndsAtWallMs, restTotalSeconds = restTotalSeconds,
-                currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs,
+                currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs, continuing = continued,
             ),
         )
     }
@@ -678,16 +692,17 @@ class ActiveSessionViewModel(
             completedAt = nowEpoch,
             durationSeconds = durationSeconds,
             exercises = summaries,
-            planSessionId = sessionId,
+            planSessionId = sessionId.ifEmpty { null },
             title = title,
         )
 
-        return WorkoutSessionRequest(
+        val request = WorkoutSessionRequest(
             clientId = UUID.randomUUID().toString(),
             date = date.toString(),
             durationSeconds = durationSeconds,
             sessionData = sessionData,
         )
+        return continued?.let { request.over(it, keepTiming = false) } ?: request
     }
 }
 
