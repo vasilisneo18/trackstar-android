@@ -80,6 +80,7 @@ class ActiveSessionViewModel(
          *  saved before it was added; the file's date stands in (see savedDraft). */
         val lastChangeAtMs: Long? = null,
         val continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
+        val laterExerciseIds: List<String>? = null,
     )
 
     companion object {
@@ -141,6 +142,13 @@ class ActiveSessionViewModel(
         private set
     /** Sets the athlete skipped: handled (the session can finish) but without a result. */
     var skippedSetIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Exercises put off with "Do it later" (the bench was busy): the session comes back to them
+     *  once the rest are done. iOS: laterExerciseIds. */
+    var laterExerciseIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** An upcoming exercise picked with "Do it now": it's the current one until it's done. */
+    var focusedUnitId by mutableStateOf<String?>(null)
         private set
     var isResting by mutableStateOf(false)
         private set
@@ -205,8 +213,36 @@ class ActiveSessionViewModel(
         }
     }
 
+    private fun ExerciseDisplayUnit.exerciseIds(): List<String> = when (this) {
+        is ExerciseDisplayUnit.Single -> listOfNotNull(exercise.id)
+        is ExerciseDisplayUnit.Pair -> listOfNotNull(a.id, b.id)
+    }
+
+    /** Put off with "Do it later". */
+    fun isLater(unit: ExerciseDisplayUnit): Boolean =
+        unit.exerciseIds().let { ids -> ids.isNotEmpty() && ids.all { it in laterExerciseIds } }
+
+    /** "Do it later": nothing skipped; on to the next exercise, this one comes back at the end. */
+    fun doLater(unit: ExerciseDisplayUnit) {
+        if (focusedUnitId == unit.id) focusedUnitId = null
+        laterExerciseIds = laterExerciseIds + unit.exerciseIds()
+    }
+
+    /** "Do it now": a later (or any upcoming) exercise becomes the current one. */
+    fun doNow(unit: ExerciseDisplayUnit) {
+        laterExerciseIds = laterExerciseIds - unit.exerciseIds().toSet()
+        focusedUnitId = unit.id
+    }
+
+    /** The exercise being done: one picked with "Do it now", else the first one left — those put
+     *  off for later only once the rest are done. */
     val currentUnitIndex: Int?
-        get() = units.indexOfFirst { !isUnitComplete(it) }.takeIf { it >= 0 }
+        get() {
+            val all = units
+            val open = all.indices.filter { !isUnitComplete(all[it]) }
+            focusedUnitId?.let { f -> open.firstOrNull { all[it].id == f } }?.let { return it }
+            return open.firstOrNull { !isLater(all[it]) } ?: open.firstOrNull()
+        }
 
     val currentUnit: ExerciseDisplayUnit?
         get() = currentUnitIndex?.let { units[it] }
@@ -230,8 +266,13 @@ class ActiveSessionViewModel(
         return null
     }
 
+    /** The exercises left after the current one, in order — those put off for later last. */
     val upNextUnits: List<ExerciseDisplayUnit>
-        get() = currentUnitIndex?.let { units.drop(it + 1) } ?: emptyList()
+        get() {
+            val current = currentUnitIndex ?: return emptyList()
+            val left = units.filterIndexed { i, u -> i != current && !isUnitComplete(u) }
+            return left.filter { !isLater(it) } + left.filter { isLater(it) }
+        }
 
     val completedUnits: List<ExerciseDisplayUnit>
         get() = units.filter { isUnitComplete(it) }
@@ -305,6 +346,7 @@ class ActiveSessionViewModel(
             setNotes = draft.setNotes
             sharedNoteIds = draft.sharedNoteIds.orEmpty().toSet()
             skippedSetIds = draft.skippedSetIds.toSet()
+            laterExerciseIds = draft.laterExerciseIds.orEmpty().toSet()
             isLoading = false
             val restLeft = draft.restEndsAtWallMs?.let { ((it - System.currentTimeMillis()) / 1000).toInt() } ?: 0
             val restAfter = draft.currentRestSetId
@@ -639,7 +681,7 @@ class ActiveSessionViewModel(
     private fun saveDraftIfChanged() {
         if (!persists || ended || isLoading || loadError) return
         val userId = com.vasilisneo.trackstar.data.auth.AuthTokenHolder.userId ?: return
-        val fingerprint = listOf(exercises, loggedSets, setNotes, sharedNoteIds, skippedSetIds, currentRestSetId,
+        val fingerprint = listOf(exercises, loggedSets, setNotes, sharedNoteIds, skippedSetIds, laterExerciseIds, currentRestSetId,
             restTotalSeconds, restEndsAtWallMs, title).hashCode()
         if (fingerprint == lastSavedFingerprint) return
         // The first save after loading (or bringing a draft back) isn't the athlete doing anything.
@@ -653,6 +695,7 @@ class ActiveSessionViewModel(
                 loggedSets = loggedSets, setNotes = setNotes, sharedNoteIds = sharedNoteIds.toList(), skippedSetIds = skippedSetIds.toList(),
                 restEndsAtWallMs = restEndsAtWallMs, restTotalSeconds = restTotalSeconds,
                 currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs, continuing = continued,
+                laterExerciseIds = laterExerciseIds.toList(),
             ),
         )
     }

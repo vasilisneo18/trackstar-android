@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.vasilisneo.trackstar.data.api.ExerciseData
@@ -128,6 +129,7 @@ fun ActiveSessionScreen(
                                     loggedSetIds = viewModel.loggedSets.keys + viewModel.skippedSetIds,
                                     skippedSetIds = viewModel.skippedSetIds,
                                     onSkipExercise = { viewModel.skip(current.exercise.sets.orEmpty()) },
+                                    onLater = if (viewModel.upNextUnits.isNotEmpty() && !viewModel.isLater(current)) ({ viewModel.doLater(current) }) else null,
                                     onEditExercise = { editingExercise = current.exercise },
                                     currentSetId = viewModel.currentSet?.id,
                                     isResting = viewModel.isResting,
@@ -151,6 +153,7 @@ fun ActiveSessionScreen(
                                     a = current.a, b = current.b,
                                     loggedSetIds = viewModel.loggedSets.keys + viewModel.skippedSetIds,
                                     onSkipExercise = { viewModel.skip(current.a.sets.orEmpty() + current.b.sets.orEmpty()) },
+                                    onLater = if (viewModel.upNextUnits.isNotEmpty() && !viewModel.isLater(current)) ({ viewModel.doLater(current) }) else null,
                                     currentRound = viewModel.currentCompoundRoundIndex(current.a, current.b),
                                     isResting = viewModel.isResting,
                                     restAfterSetId = viewModel.currentRestSetId,
@@ -165,13 +168,16 @@ fun ActiveSessionScreen(
                             item { SectionLabel("Up next") }
                             items(upNext, key = { it.id }) { unit ->
                                 val (done, total) = viewModel.unitProgress(unit)
-                                // Long-press an exercise coming up to correct it before getting there.
-                                if (unit is ExerciseDisplayUnit.Single) com.vasilisneo.trackstar.ui.components.IosContextMenu(
-                                    actions = listOf(com.vasilisneo.trackstar.ui.components.ContextMenuAction(tr("Edit exercise"), Icons.Filled.Edit) {
+                                // Long-press an exercise coming up to do it now, or correct it before getting there.
+                                val doNow = com.vasilisneo.trackstar.ui.components.ContextMenuAction(tr("Do it now"), Icons.Filled.Schedule) { viewModel.doNow(unit) }
+                                com.vasilisneo.trackstar.ui.components.IosContextMenu(
+                                    actions = if (unit is ExerciseDisplayUnit.Single) listOf(doNow, com.vasilisneo.trackstar.ui.components.ContextMenuAction(tr("Edit exercise"), Icons.Filled.Edit) {
                                         editingExercise = unit.exercise
-                                    }),
-                                ) { UpNextRow(unit = unit, done = done, total = total) }
-                                else UpNextRow(unit = unit, done = done, total = total)
+                                    }) else listOf(doNow),
+                                ) {
+                                    UpNextRow(unit = unit, done = done, total = total,
+                                        onDoNow = if (viewModel.isLater(unit)) ({ viewModel.doNow(unit) }) else null)
+                                }
                             }
                         }
                         val completed = viewModel.completedUnits
@@ -389,7 +395,7 @@ private fun CurrentExerciseSection(
     exercise: ExerciseData, loggedSetIds: Set<String>, skippedSetIds: Set<String>, currentSetId: String?,
     isResting: Boolean, restAfterSetId: String?, restRow: @Composable (standalone: Boolean) -> Unit,
     loggedSets: Map<String, LoggedSet>,
-    onSetClick: (ExerciseSet) -> Unit, onSkipExercise: () -> Unit, onEditExercise: () -> Unit,
+    onSetClick: (ExerciseSet) -> Unit, onSkipExercise: () -> Unit, onLater: (() -> Unit)?, onEditExercise: () -> Unit,
 ) {
     val isDuration = exercise.sets?.firstOrNull()?.frequencyValue?.duration != null
     val sets = exercise.sets.orEmpty()
@@ -401,7 +407,7 @@ private fun CurrentExerciseSection(
                 Text(exercise.name ?: "Exercise", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("${exercise.sets.orEmpty().size} sets planned", fontSize = 14.sp, color = Color.White.copy(alpha = 0.4f))
             }
-            SkipExerciseMenu(label = "Skip exercise", onSkip = onSkipExercise, onEdit = onEditExercise)
+            SkipExerciseMenu(label = "Skip exercise", onSkip = onSkipExercise, onLater = onLater, onEdit = onEditExercise)
         }
 
         Column(
@@ -436,7 +442,7 @@ private fun CurrentExerciseSection(
 // arrow divider between them (instead of one line per set like the single-exercise table).
 @Composable
 private fun CurrentCompoundSection(
-    a: ExerciseData, b: ExerciseData, loggedSetIds: Set<String>, onSkipExercise: () -> Unit, currentRound: Int?,
+    a: ExerciseData, b: ExerciseData, loggedSetIds: Set<String>, onSkipExercise: () -> Unit, onLater: (() -> Unit)?, currentRound: Int?,
     isResting: Boolean, restAfterSetId: String?, restRow: @Composable (standalone: Boolean) -> Unit, onRoundClick: (Int) -> Unit,
 ) {
     val rounds = maxOf(a.sets.orEmpty().size, b.sets.orEmpty().size)
@@ -450,7 +456,7 @@ private fun CurrentCompoundSection(
             }
             Row(verticalAlignment = Alignment.Top) {
                 Text("${a.name ?: "Exercise"} + ${b.name ?: "Exercise"}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                SkipExerciseMenu(label = "Skip superset", onSkip = onSkipExercise)
+                SkipExerciseMenu(label = "Skip superset", onSkip = onSkipExercise, onLater = onLater)
             }
             Text("$rounds rounds planned", fontSize = 14.sp, color = Color.White.copy(alpha = 0.4f))
         }
@@ -627,7 +633,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun UpNextRow(unit: ExerciseDisplayUnit, done: Int, total: Int) {
+private fun UpNextRow(unit: ExerciseDisplayUnit, done: Int, total: Int, onDoNow: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
             Text("$done/$total", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.4f))
@@ -636,6 +642,19 @@ private fun UpNextRow(unit: ExerciseDisplayUnit, done: Int, total: Int) {
         Column {
             Text(unitName(unit), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.65f))
             Text(unitSummary(unit), fontSize = 12.sp, color = Color.White.copy(alpha = 0.3f))
+        }
+        // Put off for later: back to it whenever it's free.
+        if (onDoNow != null) {
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clip(CircleShape).background(TrackstarAccent.copy(alpha = 0.15f))
+                    .clickable(onClick = onDoNow).padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(Icons.Filled.Schedule, contentDescription = null, tint = TrackstarAccent, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.padding(start = 5.dp))
+                Text(tr("Do now"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TrackstarAccent)
+            }
         }
     }
 }
@@ -954,7 +973,7 @@ private fun formatElapsed(seconds: Int): String {
 
 /** "⋯" on the current exercise: skip all of its sets that aren't logged yet. */
 @Composable
-private fun SkipExerciseMenu(label: String, onSkip: () -> Unit, onEdit: (() -> Unit)? = null) {
+private fun SkipExerciseMenu(label: String, onSkip: () -> Unit, onLater: (() -> Unit)? = null, onEdit: (() -> Unit)? = null) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Box {
         Box(
@@ -969,6 +988,8 @@ private fun SkipExerciseMenu(label: String, onSkip: () -> Unit, onEdit: (() -> U
         }
         com.vasilisneo.trackstar.ui.screens.main.community.TrackstarMenu(expanded = open, onDismissRequest = { open = false }) {
             if (onEdit != null) com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Edit exercise", Icons.Filled.Edit) { open = false; onEdit() }
+            // Busy bench: nothing skipped, it comes back once the rest are done.
+            if (onLater != null) com.vasilisneo.trackstar.ui.screens.main.community.MenuItem("Do it later", Icons.Filled.Schedule) { open = false; onLater() }
             com.vasilisneo.trackstar.ui.screens.main.community.MenuItem(label, Icons.Filled.SkipNext) { open = false; onSkip() }
         }
     }
