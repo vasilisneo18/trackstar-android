@@ -8,24 +8,33 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
-## [36] (1.4.0) — 2026-12-16
-_Aligned with iOS 1.4.0: sharing with your coach. Also brings the update prompt and the
+## [36] (1.4.0) — 2026-12-27
+_Aligned with iOS 1.4.0: coach chat and sharing (iOS also ships its watch app). Also brings the update prompt and the
 cancelled-session fix from 35, which was never sent for review (34 stayed live). Release notes for the store: below._
 
 **Play release notes (en-US):**
 ```
+• Chat with your coach, and share set notes with them
+• Choose what your coach sees
+• Continue a workout you finished too soon
+• Bench busy? Do it later, then come back to it
+• A daily steps goal
+• See who leads each challenge on the tests card
 • A fresh new app icon
 • Share an activity on your own photo
-• Choose what your coach sees: workout plan, history, diet, activities and profile details
 • Coaches: a redesigned athlete profile
-• The Cardio card is now called Indoor, with a new machine picker
-• Subscription: see who granted your plan
-• The app lets you know when a new version is out
-• Cancelled sessions no longer show as on today
-• Your phone no longer shows twice in your devices
+• Cardio is now Indoor, with a new machine picker
+• The app tells you when an update is out
 • Smaller fixes
 ```
 ### Added
+- Coach chat: athlete↔coach messages; per-note "Share with coach" copies set notes and exercise
+  comments in; a note card opens that workout's report.
+- Continue workout: Home day card → Continue (resume live / quick log the rest), saved over the
+  same workout.
+- Do it later / Do it now in a live workout (⋯ menu, Up next).
+- Daily steps goal (steps detail), progress on Home.
+- Challenges on the tests cards (coach widget podium; athlete Home, last 30 days).
 - Sharing with your coach (Profile → coach card → My Coach): workout plan on by default;
   workout history, diet, activities and profile details off until switched on. Coach dashboard
   shows "Not shared by …".
