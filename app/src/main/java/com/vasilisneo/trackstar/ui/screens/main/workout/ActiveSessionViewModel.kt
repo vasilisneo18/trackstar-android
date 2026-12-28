@@ -56,6 +56,8 @@ class ActiveSessionViewModel(
     draft: WorkoutDraft? = null,
     /** A finished workout picked back up (Continue workout on its report): saved over it. */
     continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
+    /** Started on the watch: the watch's start time (SessionLink). */
+    startedAtOverrideMs: Long? = null,
 ) {
 
     /** The workout so far, saved to the phone as it changes, so it survives the app being closed:
@@ -81,6 +83,8 @@ class ActiveSessionViewModel(
         val lastChangeAtMs: Long? = null,
         val continuing: com.vasilisneo.trackstar.data.api.WorkoutSessionResponse? = null,
         val laterExerciseIds: List<String>? = null,
+        /** The same workout going on the watch (SessionLink). */
+        val watchLinkId: String? = null,
     )
 
     companion object {
@@ -103,8 +107,12 @@ class ActiveSessionViewModel(
     /** Wall-clock start, so the workout's time is right after the app was closed (or asleep). */
     private val continued = continuing ?: draft?.continuing
     /** Continuing a finished workout, the clock carries on from its length. */
-    private val startedAtMs = draft?.startedAtMs
+    private val startedAtMs = draft?.startedAtMs ?: startedAtOverrideMs
         ?: (System.currentTimeMillis() - (continuing?.sessionData?.durationSeconds ?: 0) * 1000L)
+    /** The same workout going on the watch (SessionLink); kept with the draft. */
+    var watchLinkId: String? = draft?.watchLinkId
+    /** Finish reached the server: the watch is told it was saved, not discarded. */
+    private var savedOk = false
     /** When the workout last changed (a set logged, a rest started…) — where a left workout ends. */
     private var lastChangeAtMs = draft?.lastChangeAtMs ?: startedAtMs
     /** When the rest ends, in wall-clock time — what's saved (restEndsAt doesn't survive a restart). */
@@ -605,6 +613,24 @@ class ActiveSessionViewModel(
         durationSecondsLeft = 0
     }
 
+    /** A set logged, skipped or taken back on the watch (SessionLink). Just logged there (`fresh`):
+     *  its rest runs here too. */
+    fun applyFromWatch(set: ExerciseSet, logged: LoggedSet?, skipped: Boolean, fresh: Boolean) {
+        val setId = set.id ?: return
+        if (activeSetId == setId) activeSetId = null
+        if (durationSet?.id == setId) cancelDurationHelper()
+        when {
+            logged != null -> {
+                skippedSetIds = skippedSetIds - setId
+                loggedSets = loggedSets + (setId to logged)
+                val rest = set.restSeconds ?: 0
+                if (fresh && rest > 0 && !isSessionComplete) startRestTimer(rest, after = setId)
+            }
+            skipped -> { loggedSets = loggedSets - setId; skippedSetIds = skippedSetIds + setId }
+            else -> { loggedSets = loggedSets - setId; skippedSetIds = skippedSetIds - setId }
+        }
+    }
+
     fun skipRest() {
         restJob?.cancel()
         restJob = null
@@ -656,7 +682,7 @@ class ActiveSessionViewModel(
         scope.launch {
             val request = buildRequest()
             when (sessionRepository.saveSession(request)) {
-                is ApiResult.Success -> onSaved()
+                is ApiResult.Success -> { savedOk = true; onSaved() }
                 is ApiResult.Error -> saveFailed = true // stay on screen so the user can retry Finish
             }
             isSaving = false
@@ -674,6 +700,8 @@ class ActiveSessionViewModel(
     fun end() {
         if (!persists || ended) return
         ended = true
+        // On the watch too: it ends there as well.
+        com.vasilisneo.trackstar.data.wear.SessionLink.phoneEnded(this, saved = savedOk)
         com.vasilisneo.trackstar.data.local.DraftStore.delete(com.vasilisneo.trackstar.data.local.DraftStore.WORKOUT)
     }
 
@@ -682,7 +710,7 @@ class ActiveSessionViewModel(
         if (!persists || ended || isLoading || loadError) return
         val userId = com.vasilisneo.trackstar.data.auth.AuthTokenHolder.userId ?: return
         val fingerprint = listOf(exercises, loggedSets, setNotes, sharedNoteIds, skippedSetIds, laterExerciseIds, currentRestSetId,
-            restTotalSeconds, restEndsAtWallMs, title).hashCode()
+            restTotalSeconds, restEndsAtWallMs, title, watchLinkId).hashCode()
         if (fingerprint == lastSavedFingerprint) return
         // The first save after loading (or bringing a draft back) isn't the athlete doing anything.
         if (lastSavedFingerprint != null) lastChangeAtMs = System.currentTimeMillis()
@@ -695,7 +723,7 @@ class ActiveSessionViewModel(
                 loggedSets = loggedSets, setNotes = setNotes, sharedNoteIds = sharedNoteIds.toList(), skippedSetIds = skippedSetIds.toList(),
                 restEndsAtWallMs = restEndsAtWallMs, restTotalSeconds = restTotalSeconds,
                 currentRestSetId = currentRestSetId, lastChangeAtMs = lastChangeAtMs, continuing = continued,
-                laterExerciseIds = laterExerciseIds.toList(),
+                laterExerciseIds = laterExerciseIds.toList(), watchLinkId = watchLinkId,
             ),
         )
     }

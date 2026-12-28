@@ -166,6 +166,11 @@ fun WorkoutScreen(
     androidx.compose.runtime.LaunchedEffect(refreshKey) {
         if (refreshKey > 0) viewModel.fetch()
     }
+    // A workout saved from the watch shows straight away.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.vasilisneo.trackstar.data.wear.WearBridge.sessionSaved = { viewModel.fetch() }
+        onDispose { com.vasilisneo.trackstar.data.wear.WearBridge.sessionSaved = null }
+    }
     val testScope = androidx.compose.runtime.rememberCoroutineScope()
     // Refresh the plan whenever the app returns to the foreground, so a coach's plan change made
     // while the athlete was away shows up without a manual reopen (mirrors iOS's refresh-on-appear).
@@ -236,6 +241,11 @@ fun WorkoutScreen(
     var showStepsDetail by remember { mutableStateOf(false) }
     var showLogWeight by remember { mutableStateOf(false) }
     var recordActivityType by remember { mutableStateOf<com.vasilisneo.trackstar.data.activity.ActivityType?>(null) }
+    // A minimised recording ended from the watch: nothing to show it in (the recorder isn't open).
+    val endedFromWatch = com.vasilisneo.trackstar.data.wear.LiveMirror.endedFromWatch
+    androidx.compose.runtime.LaunchedEffect(endedFromWatch, recordActivityType) {
+        if (endedFromWatch != null && recordActivityType == null) com.vasilisneo.trackstar.data.wear.LiveMirror.endedFromWatch = null
+    }
     // Cardio: the recorder is for a machine indoors (no GPS).
     var recordIndoor by remember { mutableStateOf(false) }
     // Cardio: the machine list (the card opens it; the recorder opens for the one picked).
@@ -619,6 +629,10 @@ fun WorkoutScreen(
                 onSaved = onStaleSessionSaved, onDiscard = onDiscardSession) }
             if (recordingMinimised) item(key = "live-recording") {
                 LiveRecordingCard(recorderSnapshot, onOpen = { recordIndoor = recorderSnapshot.indoor; recordActivityType = recorderSnapshot.type })
+            }
+            // A recording going on the watch, with its controls.
+            com.vasilisneo.trackstar.data.wear.LiveMirror.watchRecording?.let { watchRecording ->
+                item(key = "watch-recording") { WatchRecordingCard(watchRecording) }
             }
             // A session the coach cancelled: their reason, Rebook (opens booking) or Dismiss.
             items(viewModel.cancelledBookings, key = { "cancelled-${it.id}" }) { slot ->

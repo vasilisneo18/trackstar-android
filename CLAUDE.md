@@ -63,6 +63,15 @@ app/
 
 No DI framework (no Hilt/Koin) and no version catalog yet — repositories/managers are wired manually and dependency versions live in `app/build.gradle.kts`.
 
+## Wear OS watch app (`wear/`)
+
+A port of the iOS Apple Watch app (`TrackstarWatch Watch App/` in trackstar-ios) — keep the two aligned. Same `applicationId` as the phone app (the Data Layer pairs by package + signing key); versionCode = phone's + 1,000,000. Compose for Wear OS (Material 3), Health Services for heart rate / calories / treadmill distance (`WorkoutManager` + foreground `ExerciseService`), FusedLocation for routes, `SlopeAnalyzer` copied from the phone.
+
+- **Phone ↔ watch** (`app/…/data/wear/` ↔ `wear/…/data/`): `WearBridge` ↔ `PhoneLink` (paths in `WearProtocol` / `Protocol` — keep them the same). The phone's day (sessions, Home cards, theme, plan, steps) is a data item; finished workouts / activities are their own data items the phone deletes once saved; live state also goes as messages; pause/resume/save/discard are requests with a reply.
+- **SessionLink** (gym workout on both, per-set stamps, newer wins) and **LiveMirror** (a recording on one shows on the other with controls) exist on both sides, like iOS.
+- Screenshots without a phone (debug): `adb shell am start -n com.vasilisneo.trackstar/com.vasilisneo.trackstar.wear.MainActivity --es watchDemo <mode>` — modes `home | homeDone | active | rest | finish | timed | timedRunning | activity | runStart | running | paused | indoor | rowerStart | indoorRunning | slopes | skiing | phoneHome | phoneRecording | holdSplash`.
+- Build: `./gradlew :wear:assembleDebug`.
+
 ## Local dev
 
 ```

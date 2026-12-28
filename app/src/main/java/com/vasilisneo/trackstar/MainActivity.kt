@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The watch's Home follows the day (and gets it after a sign-in or a new day).
+        com.vasilisneo.trackstar.data.wear.WearBridge.sendToday()
         // A newer version on Play: ask once (on launch and whenever the app comes back).
         lifecycleScope.launch {
             com.vasilisneo.trackstar.data.update.UpdateChecker.check(this@MainActivity, updateLauncher)

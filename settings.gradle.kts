@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Trackstar"
 include(":app")
+// The Wear OS watch app — same applicationId as the phone app so the two pair over the Data Layer.
+include(":wear")

@@ -548,6 +548,13 @@ fun ActivityRecorderDialog(initialType: ActivityType, onClose: () -> Unit, guide
     var finished by remember { mutableStateOf<RecordedActivity?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
+    // Saved or discarded from the watch (LiveMirror): its summary, or closed.
+    val endedFromWatch = com.vasilisneo.trackstar.data.wear.LiveMirror.endedFromWatch
+    LaunchedEffect(endedFromWatch) {
+        val (_, activity) = endedFromWatch ?: return@LaunchedEffect
+        com.vasilisneo.trackstar.data.wear.LiveMirror.endedFromWatch = null
+        if (activity != null) finished = activity else onClose()
+    }
     val prefs = remember { context.getSharedPreferences("trackstar_prefs", android.content.Context.MODE_PRIVATE) }
 
     fun granted(permission: String) = androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==

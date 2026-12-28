@@ -164,6 +164,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Google Maps in Compose (activity routes, piste maps, group live map).
     implementation("com.google.maps.android:maps-compose:6.2.1")
+    // The Wear OS watch app: the Data Layer link, and opening the watch app from here.
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    implementation("androidx.wear:wear-remote-interactions:1.1.0")
     // Play In-App Updates — "Update available" when a newer version is on the store.
     implementation("com.google.android.play:app-update-ktx:2.1.0")
     implementation("com.google.android.gms:play-services-maps:19.0.0")

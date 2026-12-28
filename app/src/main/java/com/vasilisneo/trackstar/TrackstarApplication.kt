@@ -53,6 +53,9 @@ class TrackstarApplication : Application() {
         BillingManager.configure(this, BuildConfig.REVENUECAT_API_KEY)
         tokenStore.userId?.let { BillingManager.logIn(it) }
 
+        // The Wear OS watch: today's plan and Home cards out, finished workouts and activities in.
+        com.vasilisneo.trackstar.data.wear.WearBridge.init(this)
+
         // Refresh the FCM push token with the backend on launch if already signed in (covers a token
         // that rotated while the app was closed).
         if (tokenStore.isLoggedIn) {

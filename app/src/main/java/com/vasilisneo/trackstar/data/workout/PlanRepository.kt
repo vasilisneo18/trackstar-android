@@ -27,8 +27,11 @@ open class PlanRepository {
     open suspend fun getPlan(weekIdentifier: String, athleteId: String? = null): ApiResult<List<PlannedSessionResponse>> {
         return cachedRead(planKey(weekIdentifier, athleteId)) {
             apiCall { if (athleteId == null) api.getPlan(weekIdentifier) else coachApi.getAthletePlan(athleteId, weekIdentifier) }
-        }
+        }.also { if (athleteId == null) planChanged() }
     }
+
+    /** The athlete's own plan was fetched or changed: the watch's Today follows (a coach's edit too). */
+    private fun planChanged() = com.vasilisneo.trackstar.data.wear.WearBridge.sendToday()
 
     // Cache-only peek (no network) for painting the week instantly on open.
     open suspend fun cachedPlan(weekIdentifier: String, athleteId: String? = null): List<PlannedSessionResponse>? =
@@ -39,8 +42,10 @@ open class PlanRepository {
         if (result is ApiResult.Error && result.offline) {
             Outbox.enqueuePlanUpsert(request, athleteId)
             cacheUpsert(request, athleteId)
+            if (athleteId == null) planChanged()
             return ApiResult.Success(request.toResponse())
         }
+        if (athleteId == null) planChanged()
         return result
     }
 
@@ -50,8 +55,10 @@ open class PlanRepository {
             Outbox.enqueuePlanDelete(sessionId, athleteId)
             // The delete API doesn't carry the week, so the optimistic cache removal is handled by the
             // in-memory view state here; a cold offline reload may still show the row until it syncs.
+            if (athleteId == null) planChanged()
             return ApiResult.Success(MessageResponse("Queued"))
         }
+        if (athleteId == null) planChanged()
         return result
     }
 
@@ -60,8 +67,10 @@ open class PlanRepository {
         if (result is ApiResult.Error && result.offline) {
             Outbox.enqueuePlanBatch(requests, athleteId)
             requests.forEach { cacheUpsert(it, athleteId) }
+            if (athleteId == null) planChanged()
             return ApiResult.Success(requests.map { it.toResponse() })
         }
+        if (athleteId == null) planChanged()
         return result
     }
 

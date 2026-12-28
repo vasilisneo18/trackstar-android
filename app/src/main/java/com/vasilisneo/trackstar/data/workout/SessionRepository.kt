@@ -47,7 +47,13 @@ open class SessionRepository {
         if (result is ApiResult.Error && (result.offline || result.signedOut)) {
             Outbox.enqueueSessionSave(request)
             AuthTokenHolder.userId?.let { cacheOne(it, request.toEcho()) }
+            com.vasilisneo.trackstar.data.wear.WearBridge.sendToday()
             return ApiResult.Success(request.toEcho())
+        }
+        // Kept with the cached history at once, and the watch's Today shows it done.
+        if (result is ApiResult.Success) {
+            AuthTokenHolder.userId?.let { cacheOne(it, result.data.copy(clientId = result.data.clientId ?: request.clientId)) }
+            com.vasilisneo.trackstar.data.wear.WearBridge.sendToday()
         }
         return result
     }

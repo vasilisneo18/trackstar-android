@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text as RawText
 import com.vasilisneo.trackstar.data.activity.ActivityFormat
+import kotlinx.coroutines.launch
 import com.vasilisneo.trackstar.data.activity.ActivityRecorder
 import com.vasilisneo.trackstar.ui.i18n.Text
 import com.vasilisneo.trackstar.ui.i18n.tr
@@ -242,4 +243,68 @@ private fun androidx.compose.foundation.layout.RowScope.Stat(value: String, labe
 private fun elapsed(seconds: Int): String {
     val h = seconds / 3600; val m = (seconds % 3600) / 60; val s = seconds % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+/** A recording going on the watch: its clock and stats, with Pause / Resume and Stop that act on
+ *  the watch (LiveMirror). Stop asks to save or discard. iOS: the watch recording on Home. */
+@Composable
+fun WatchRecordingCard(r: com.vasilisneo.trackstar.data.wear.WatchRecording) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(r) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) } }
+    var confirmStop by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var unreachable by remember { mutableStateOf(false) }
+    fun send(action: String) {
+        sending = true
+        scope.launch {
+            if (!com.vasilisneo.trackstar.data.wear.LiveMirror.sendToWatch(action)) unreachable = true
+            sending = false
+        }
+    }
+    LiveCard(if (r.indoor) r.type.cardioIcon() else r.type.icon(), tr(r.title),
+        if (r.paused) "Paused on watch" else "On your watch", r.paused,
+        clock = ActivityFormat.duration(r.movingSeconds(now)), onClick = {}) {
+        Row(Modifier.fillMaxWidth()) {
+            if (r.type.isSlope) {
+                Stat("${r.runs}", "Runs")
+                Stat(String.format(java.util.Locale.US, "%.0f m", r.verticalMeters), "Vertical")
+                Stat(String.format(java.util.Locale.US, "%.0f", r.topSpeedKmh), "Top km/h")
+            } else {
+                if (r.measuresDistance) Stat(ActivityFormat.distance(r.distanceMeters), "Kilometers")
+                if (r.measuresDistance) {
+                    if (r.type.usesPace) Stat(ActivityFormat.pace(r.paceSecondsPerKm), "Pace /km")
+                    else Stat(ActivityFormat.speed(r.speedKmh), "km/h")
+                } else Stat(String.format(java.util.Locale.US, "%.0f", r.calories), "kcal")
+                Stat(if (r.heartRate > 0) "${r.heartRate.toInt()}" else "–", "bpm")
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WatchControl(if (r.paused) "Resume" else "Pause", if (r.paused) Color(0xFF30D158) else Orange, !sending) {
+                send(if (r.paused) "resume" else "pause")
+            }
+            WatchControl("Stop", Red, !sending) { confirmStop = true }
+        }
+    }
+    if (confirmStop) AlertDialog(
+        onDismissRequest = { confirmStop = false },
+        containerColor = Color(0xFF1A1A26),
+        title = { Text("End activity?", color = Color.White) },
+        confirmButton = { TextButton(onClick = { confirmStop = false; send("save") }) { Text("Save", color = Color.White) } },
+        dismissButton = { TextButton(onClick = { confirmStop = false; send("discard") }) { Text("Discard", color = Red) } },
+    )
+    if (unreachable) AlertDialog(
+        onDismissRequest = { unreachable = false },
+        containerColor = Color(0xFF1A1A26),
+        title = { Text("Couldn't reach your watch", color = Color.White) },
+        confirmButton = { TextButton(onClick = { unreachable = false }) { Text("OK", color = Color.White) } },
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.WatchControl(title: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.weight(1f).height(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.2f))
+        .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tint)
+    }
 }
