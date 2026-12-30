@@ -119,7 +119,7 @@ private val SleepOrange = Color(0xFFFF9500)
 /** The last 7 nights against the goal: the average, how far under it, and what to say about it. A
  *  single night says little, so nothing here judges one; it needs 3 nights or more. iOS: SleepSummary. */
 class SleepSummary(
-    /** Seconds asleep on each recorded night of the 7. */
+    /** Seconds asleep on each full night (3h+) of the 7. */
     val nights: List<Long>,
     val goalMinutes: Int,
 ) {
@@ -198,7 +198,7 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
         val sevenBack = date.minusDays(6)
         val nights = health.sleepNights(minOf(weekStart, sevenBack), weekStart.plusDays(7))
         week = (0 until 7).map { nights[weekStart.plusDays(it.toLong())]?.asleepSeconds }
-        last7 = (0 until 7).mapNotNull { nights[sevenBack.plusDays(it.toLong())]?.asleepSeconds }
+        last7 = (0 until 7).mapNotNull { nights[sevenBack.plusDays(it.toLong())] }.filter { it.isFullNight }.map { it.asleepSeconds }
         night = nights[date]
         loaded = true
     }
@@ -210,7 +210,7 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
             val n = SleepNight.sample(date)
             night = n
             week = listOf(7.2, 6.6, 7.9, 7.4, 8.1, 7.0, 7.6).map { (it * 3600).toLong() }.toMutableList<Long?>().also { it[dayIndex] = n.asleepSeconds }
-            last7 = week.filterNotNull()
+            last7 = week.filterNotNull().filter { it >= 3 * 3600 }
             loaded = true
             return@LaunchedEffect
         }
@@ -456,7 +456,7 @@ fun SleepDetailSheet(onClose: () -> Unit) {
     LaunchedEffect(Unit) {
         val start = today.minusDays(6)
         val recent = health.sleepNights(start, today.plusDays(1))
-        last7 = (0 until 7).mapNotNull { recent[start.plusDays(it.toLong())]?.asleepSeconds }
+        last7 = (0 until 7).mapNotNull { recent[start.plusDays(it.toLong())] }.filter { it.isFullNight }.map { it.asleepSeconds }
     }
     val range: Pair<LocalDate, LocalDate> = when (scale) {
         SleepScale.Week -> weekStartOf(today).plusWeeks(offset.toLong()).let { it to it.plusWeeks(1) }
@@ -484,7 +484,9 @@ fun SleepDetailSheet(onClose: () -> Unit) {
         else -> range.first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
     }
     val recorded = days.mapNotNull { nights[it] }
-    val average = if (recorded.isEmpty()) null else recorded.sumOf { it.asleepSeconds } / recorded.size
+    // Full nights only (see SleepNight.isFullNight) — what the average and nights on goal count.
+    val counted = recorded.filter { it.isFullNight }
+    val average = if (counted.isEmpty()) null else counted.sumOf { it.asleepSeconds } / counted.size
     val goalSeconds = goal * 60L
     // The night shown under the chart: the one tapped, or the latest in the range.
     val shownIndex = selected?.takeIf { it in days.indices } ?: days.indexOfLast { nights[it] != null }.takeIf { it >= 0 }
@@ -566,7 +568,7 @@ fun SleepDetailSheet(onClose: () -> Unit) {
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SleepStat("Average", average?.let(SleepFormat::duration) ?: "–", Modifier.weight(1f))
-                    SleepStat("Nights on goal", if (recorded.isEmpty()) "–" else "${recorded.count { it.asleepSeconds >= goalSeconds }} / ${recorded.size}", Modifier.weight(1f))
+                    SleepStat("Nights on goal", if (counted.isEmpty()) "–" else "${counted.count { it.asleepSeconds >= goalSeconds }} / ${counted.size}", Modifier.weight(1f))
                 }
 
                 if (loaded && (!granted || (offset == 0 && recorded.isEmpty()))) {

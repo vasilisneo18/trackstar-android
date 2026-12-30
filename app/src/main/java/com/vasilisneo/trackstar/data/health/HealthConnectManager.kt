@@ -304,6 +304,10 @@ data class SleepNight(
     /** Stages through the night, when the watch or app recorded them. */
     val segments: List<Segment>,
 ) {
+    /** 3h or more. Shorter ones (a nap, the watch taken off, a few phone minutes) show on the chart
+     *  but stay out of the average and nights on goal, so one partial night doesn't skew them. */
+    val isFullNight: Boolean get() = asleepSeconds >= 3 * 3600
+
     enum class Stage(val label: String) { Awake("Awake"), Rem("REM"), Light("Light"), Deep("Deep") }
     data class Segment(val stage: Stage, val start: Instant, val end: Instant)
 
