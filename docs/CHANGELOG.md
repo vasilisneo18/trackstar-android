@@ -8,6 +8,12 @@ parentheses). Newest first.
 
 ## [Unreleased]
 
+### Added
+- **Sleep widget** on Home (added from Add widget): last night's sleep from Health Connect — time asleep,
+  bed and wake times, the stages through the night (awake / REM / light / deep) and the week's nights,
+  against a nightly goal. Tap for the Sleep sheet: any week or month, average, nights on goal, a bar per
+  night and a night's stages. Needs `READ_SLEEP` — add Sleep to the Play Console Health apps declaration.
+
 ## [36] (1.4.0) — 2026-12-27
 _Aligned with iOS 1.4.0: coach chat and sharing (iOS also ships its watch app). Also brings the update prompt and the
 cancelled-session fix from 35, which was never sent for review (34 stayed live). Release notes for the store: below._

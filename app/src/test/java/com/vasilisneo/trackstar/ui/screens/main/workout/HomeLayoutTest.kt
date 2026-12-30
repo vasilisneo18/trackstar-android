@@ -19,7 +19,7 @@ class HomeLayoutTest {
 
     @Test fun emptyIsDefault() {
         assertEquals(HomeLayout.default, HomeLayout.parse(""))
-        assertEquals("workout|steps,activity|slopes|hiking|cardio|activities|book|diet|weight", HomeLayout.default.raw)
+        assertEquals("workout|steps,activity|slopes|hiking|cardio|activities|book|diet|weight|sleep", HomeLayout.default.raw)
     }
 
     @Test fun moveAboveAndBelow() {

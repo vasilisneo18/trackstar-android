@@ -6,6 +6,7 @@ import androidx.health.connect.client.aggregate.AggregationResultGroupedByDurati
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -249,5 +250,121 @@ class HealthConnectManager(private val context: Context) {
             } while (token != null)
             out as Map<LocalDate, Double>
         }.getOrDefault(emptyMap())
+    }
+
+    // MARK: Sleep
+
+    /** Read sleep (the Sleep widget). */
+    val sleepPermissions = setOf(HealthPermission.getReadPermission(SleepSessionRecord::class))
+
+    suspend fun hasSleepPermission(): Boolean {
+        val c = client ?: return false
+        return runCatching { c.permissionController.getGrantedPermissions().containsAll(sleepPermissions) }
+            .getOrDefault(false)
+    }
+
+    /** The night that ended on [day] (woke up that day), or null when Health Connect has none. */
+    suspend fun sleep(day: LocalDate): SleepNight? = sleepNights(day, day.plusDays(1))[day]
+
+    /**
+     * Each night from [start] up to, not including, [end], by the day it ended. A night belongs to
+     * the day it ends on, from 6 pm the evening before to 6 pm that day (like iOS), so a late night
+     * and an afternoon nap still count for the right day.
+     */
+    suspend fun sleepNights(start: LocalDate, end: LocalDate): Map<LocalDate, SleepNight> {
+        val c = client ?: return emptyMap()
+        if (!end.isAfter(start) || !hasSleepPermission()) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        val windowStart = start.atStartOfDay(zone).minusHours(6).toInstant()
+        val windowEnd = end.atStartOfDay(zone).minusHours(6).toInstant()
+        return runCatching {
+            val sessions = mutableListOf<SleepSessionRecord>()
+            var token: String? = null
+            do {
+                val resp = c.readRecords(ReadRecordsRequest(SleepSessionRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(windowStart.minus(Duration.ofHours(18)), windowEnd), pageToken = token))
+                sessions += resp.records
+                token = resp.pageToken
+            } while (token != null)
+            sessions.filter { it.endTime.isAfter(windowStart) && !it.endTime.isAfter(windowEnd) }
+                .groupBy { it.endTime.plus(Duration.ofHours(6)).atZone(zone).toLocalDate() }
+                .mapNotNull { (day, list) -> SleepNight.of(list)?.let { day to it } }
+                .toMap()
+        }.getOrDefault(emptyMap())
+    }
+}
+
+/** One night's sleep from Health Connect. iOS: SleepNight in HealthManager.swift. */
+data class SleepNight(
+    /** Fell asleep and woke up. */
+    val start: Instant,
+    val end: Instant,
+    /** Time asleep, in seconds (the night less the time awake). */
+    val asleepSeconds: Long,
+    /** Stages through the night, when the watch or app recorded them. */
+    val segments: List<Segment>,
+) {
+    enum class Stage(val label: String) { Awake("Awake"), Rem("REM"), Light("Light"), Deep("Deep") }
+    data class Segment(val stage: Stage, val start: Instant, val end: Instant)
+
+    val hasStages: Boolean get() = segments.isNotEmpty()
+
+    fun seconds(stage: Stage): Long = segments.filter { it.stage == stage }.sumOf { Duration.between(it.start, it.end).seconds }
+
+    companion object {
+        /** From one night's sessions. A phone and a watch (or two apps) often both record the night,
+         *  so only the app with the most sleep counts — adding them up would double it. */
+        fun of(sessions: List<SleepSessionRecord>): SleepNight? {
+            fun stageOf(type: Int): Stage? = when (type) {
+                SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> Stage.Awake
+                SleepSessionRecord.STAGE_TYPE_REM -> Stage.Rem
+                SleepSessionRecord.STAGE_TYPE_LIGHT -> Stage.Light
+                SleepSessionRecord.STAGE_TYPE_DEEP -> Stage.Deep
+                else -> null
+            }
+            fun asleep(list: List<SleepSessionRecord>): Long {
+                val total = merged(list.map { it.startTime to it.endTime })
+                val awake = list.flatMap { it.stages }.filter { stageOf(it.stage) == Stage.Awake }
+                    .sumOf { Duration.between(it.startTime, it.endTime).seconds }
+                return (total - awake).coerceAtLeast(0)
+            }
+            val best = sessions.groupBy { it.metadata.dataOrigin.packageName }.values.maxByOrNull(::asleep) ?: return null
+            val seconds = asleep(best)
+            if (seconds < 600) return null
+            val segments = best.flatMap { s -> s.stages.mapNotNull { st -> stageOf(st.stage)?.let { Segment(it, st.startTime, st.endTime) } } }
+                .sortedBy { it.start }
+            // Stages only when the night has them (some apps record just "asleep").
+            val staged = segments.any { it.stage != Stage.Awake }
+            return SleepNight(best.minOf { it.startTime }, best.maxOf { it.endTime }, seconds, if (staged) segments else emptyList())
+        }
+
+        /** Total seconds covered by intervals that may overlap. */
+        private fun merged(intervals: List<Pair<Instant, Instant>>): Long {
+            var total = 0L
+            var current: Pair<Instant, Instant>? = null
+            for ((s, e) in intervals.sortedBy { it.first }) {
+                val c = current
+                current = if (c != null && !s.isAfter(c.second)) c.first to maxOf(c.second, e)
+                else { if (c != null) total += Duration.between(c.first, c.second).seconds; s to e }
+            }
+            current?.let { total += Duration.between(it.first, it.second).seconds }
+            return total
+        }
+
+        /** A made-up good night (11:20 pm – 7:05 am) — the picture in the Add widget intro. */
+        fun sample(endingOn: LocalDate = LocalDate.now()): SleepNight {
+            val zone = ZoneId.systemDefault()
+            val wake = endingOn.atTime(7, 5).atZone(zone).toInstant()
+            val bed = wake.minus(Duration.ofMinutes(7 * 60 + 45))
+            // Minutes from bedtime: stage, length.
+            val plan = listOf(Stage.Awake to 8L, Stage.Light to 35L, Stage.Deep to 50L, Stage.Light to 30L, Stage.Rem to 20L,
+                Stage.Light to 40L, Stage.Deep to 35L, Stage.Light to 30L, Stage.Rem to 30L, Stage.Awake to 4L, Stage.Light to 45L,
+                Stage.Rem to 35L, Stage.Light to 35L, Stage.Rem to 28L)
+            var t = bed
+            val segments = plan.map { (stage, m) -> val e = t.plus(Duration.ofMinutes(m)); Segment(stage, t, e).also { t = e } }
+            val awake = segments.filter { it.stage == Stage.Awake }.sumOf { Duration.between(it.start, it.end).seconds }
+            return SleepNight(bed, t, Duration.between(bed, t).seconds - awake, segments)
+        }
     }
 }

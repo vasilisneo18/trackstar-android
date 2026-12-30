@@ -15,7 +15,7 @@ interface LayoutWidget {
 
 enum class HomeWidget(override val key: String) : LayoutWidget {
     Workout("workout"), Steps("steps"), Activity("activity"), Activities("activities"), Slopes("slopes"),
-    Hiking("hiking"), Cardio("cardio"), Book("book"), Diet("diet"), Weight("weight");
+    Hiking("hiking"), Cardio("cardio"), Book("book"), Diet("diet"), Weight("weight"), Sleep("sleep");
 
     override val resizable: Boolean get() = this != Workout && this != Activities
 
@@ -101,7 +101,7 @@ object HomeLayout {
     val defaultRows: List<List<HomeWidget>> = listOf(
         listOf(HomeWidget.Workout), listOf(HomeWidget.Steps, HomeWidget.Activity), listOf(HomeWidget.Slopes),
         listOf(HomeWidget.Hiking), listOf(HomeWidget.Cardio), listOf(HomeWidget.Activities), listOf(HomeWidget.Book),
-        listOf(HomeWidget.Diet), listOf(HomeWidget.Weight),
+        listOf(HomeWidget.Diet), listOf(HomeWidget.Weight), listOf(HomeWidget.Sleep),
     )
 
     val default: WidgetLayout<HomeWidget> get() = normalized(defaultRows)

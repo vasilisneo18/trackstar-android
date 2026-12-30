@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
+    <!-- Last night's sleep for the Sleep widget on Home. -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <!-- The step sensor, to count steps during a run / walk / hike recording. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
