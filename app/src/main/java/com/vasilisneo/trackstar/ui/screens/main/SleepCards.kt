@@ -8,6 +8,7 @@ package com.vasilisneo.trackstar.ui.screens.main
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -113,6 +114,46 @@ object SleepFormat {
 
 private val CardFill = Color.White.copy(alpha = 0.06f)
 private val SleepGreen = Color(0xFF34C759)
+private val SleepOrange = Color(0xFFFF9500)
+
+/** The last 7 nights against the goal: the average, how far under it, and what to say about it. A
+ *  single night says little, so nothing here judges one; it needs 3 nights or more. iOS: SleepSummary. */
+class SleepSummary(
+    /** Seconds asleep on each recorded night of the 7. */
+    val nights: List<Long>,
+    val goalMinutes: Int,
+) {
+    enum class Tone(val color: Color) { Good(SleepGreen), Neutral(Color.White.copy(alpha = 0.5f)), Low(SleepOrange) }
+
+    private val goal get() = goalMinutes * 60L
+    val average: Long? get() = if (nights.size >= 3) nights.sum() / nights.size else null
+    /** How far the average is under the goal (negative when over it). */
+    val shortfall: Long? get() = average?.let { goal - it }
+    val onGoal: Int get() = nights.count { it >= goal }
+
+    /** "Avg 6h 50m · 1h 10m under goal" — the Home card's line. */
+    val line: Pair<String, Tone>? get() {
+        val avg = average ?: return null
+        val short = shortfall ?: return null
+        val a = trf("Avg %s", SleepFormat.duration(avg))
+        if (short < 15 * 60) return "$a · ${tr("on goal")}" to Tone.Good
+        return "$a · ${trf("%s under goal", SleepFormat.duration(short))}" to (if (short >= 45 * 60) Tone.Low else Tone.Neutral)
+    }
+
+    /** A sentence about the week when there's something worth saying: well under the goal, or doing
+     *  well. Gentle — no medical advice, nothing about a single night. */
+    val insight: Pair<String, Tone>? get() {
+        val avg = average ?: return null
+        val short = shortfall ?: return null
+        return when {
+            short >= 45 * 60 -> trf("You've averaged %1\$s over the last %2\$d nights, %3\$s under your goal. An earlier night or two would help your recovery.",
+                SleepFormat.duration(avg), nights.size, SleepFormat.duration(short)) to Tone.Low
+            nights.size >= 5 && onGoal >= 5 -> trf("%1\$d of your last %2\$d nights on goal. Nice, that's great for recovery.", onGoal, nights.size) to Tone.Good
+            short <= 0 -> trf("You're averaging %s, right on your goal.", SleepFormat.duration(avg)) to Tone.Good
+            else -> null
+        }
+    }
+}
 
 val SleepNight.Stage.color: Color
     get() = when (this) {
@@ -147,13 +188,17 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
     var night by remember { mutableStateOf<SleepNight?>(null) }
     /** Seconds asleep each night of the week (Mon → Sun), null without one. */
     var week by remember { mutableStateOf<List<Long?>>(List(7) { null }) }
+    /** The 7 nights up to the one shown (not the calendar week) — the average and its line. */
+    var last7 by remember { mutableStateOf<List<Long>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     val weekStart = weekStartOf(date)
     val dayIndex = ChronoUnit.DAYS.between(weekStart, date).toInt()
 
     suspend fun refresh() {
-        val nights = health.sleepNights(weekStart, weekStart.plusDays(7))
+        val sevenBack = date.minusDays(6)
+        val nights = health.sleepNights(minOf(weekStart, sevenBack), weekStart.plusDays(7))
         week = (0 until 7).map { nights[weekStart.plusDays(it.toLong())]?.asleepSeconds }
+        last7 = (0 until 7).mapNotNull { nights[sevenBack.plusDays(it.toLong())]?.asleepSeconds }
         night = nights[date]
         loaded = true
     }
@@ -165,6 +210,7 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
             val n = SleepNight.sample(date)
             night = n
             week = listOf(7.2, 6.6, 7.9, 7.4, 8.1, 7.0, 7.6).map { (it * 3600).toLong() }.toMutableList<Long?>().also { it[dayIndex] = n.asleepSeconds }
+            last7 = week.filterNotNull()
             loaded = true
             return@LaunchedEffect
         }
@@ -183,7 +229,7 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
     val goal by rememberSleepGoal()
     val goalSeconds = goal * 60L
     val nights = week.filterNotNull()
-    val average = if (nights.isEmpty()) null else nights.sum() / nights.size
+    val summary = SleepSummary(last7, goal)
     val intro = preview && !sample && loaded && nights.isEmpty()
     // No sleep all week (that has started): usually access is off or nothing records it.
     val noSleep = !preview && !sample && loaded && nights.isEmpty() && !weekStart.isAfter(LocalDate.now())
@@ -224,8 +270,10 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
                             color = Color.White.copy(alpha = 0.45f), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
                     } else RawText("–", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.45f))
                 }
-                if (average != null) RawText(trf("Avg %s this week", SleepFormat.duration(average)), fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
+                summary.average?.let { avg ->
+                    RawText(trf("Avg %s", SleepFormat.duration(avg)), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        color = (summary.line?.second ?: SleepSummary.Tone.Neutral).color, maxLines = 1)
+                }
                 WeekBars(week, dayIndex, goalSeconds, Modifier.fillMaxWidth().height(30.dp).padding(top = 8.dp))
             }
             else -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -234,25 +282,24 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
                     val n = night
                     when {
                         n != null -> {
-                            RawText(SleepFormat.duration(n.asleepSeconds), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RawText(SleepFormat.duration(n.asleepSeconds), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                if (n.asleepSeconds >= goalSeconds) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Filled.CheckCircle, null, tint = SleepGreen, modifier = Modifier.size(15.dp))
+                                }
+                            }
                             RawText(SleepFormat.span(n), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
                             Spacer(Modifier.weight(1f))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (n.asleepSeconds >= goalSeconds) {
-                                    Icon(Icons.Filled.CheckCircle, null, tint = SleepGreen, modifier = Modifier.size(12.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                RawText(trf("Goal %s", SleepFormat.minutes(goal)), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                                    color = Color.White.copy(alpha = 0.5f), maxLines = 1)
-                            }
+                            SummaryLine(summary) ?: RawText(trf("Goal %s", SleepFormat.minutes(goal)), fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
                         }
                         noSleep -> { Spacer(Modifier.weight(1f)); SleepHealthHint(granted, available = health.isAvailable) }
                         else -> {
                             Text(if (date == LocalDate.now()) "No sleep recorded last night." else "No sleep recorded that night.",
                                 fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
                             Spacer(Modifier.weight(1f))
-                            if (average != null) RawText(trf("Avg %s this week", SleepFormat.duration(average)), fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
+                            SummaryLine(summary)
                         }
                     }
                 }
@@ -264,6 +311,15 @@ fun SleepCard(date: LocalDate, onOpen: () -> Unit = {}, half: Boolean = false, o
             }
         }
     }
+}
+
+/** The last 7 nights' average against the goal, coloured by how it's going; null (nothing drawn)
+ *  until there are enough nights. */
+@Composable
+private fun SummaryLine(summary: SleepSummary): Unit? {
+    val (text, tone) = summary.line ?: return null
+    RawText(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tone.color, maxLines = 1)
+    return Unit
 }
 
 @Composable
@@ -393,8 +449,15 @@ fun SleepDetailSheet(onClose: () -> Unit) {
     var selected by remember { mutableStateOf<Int?>(null) }
     var granted by remember { mutableStateOf(true) }
     var loaded by remember { mutableStateOf(false) }
+    /** The last 7 nights up to today, whatever range is shown — the insight at the top. */
+    var last7 by remember { mutableStateOf<List<Long>>(emptyList()) }
     var goal by rememberSleepGoal()
     val today = LocalDate.now()
+    LaunchedEffect(Unit) {
+        val start = today.minusDays(6)
+        val recent = health.sleepNights(start, today.plusDays(1))
+        last7 = (0 until 7).mapNotNull { recent[start.plusDays(it.toLong())]?.asleepSeconds }
+    }
     val range: Pair<LocalDate, LocalDate> = when (scale) {
         SleepScale.Week -> weekStartOf(today).plusWeeks(offset.toLong()).let { it to it.plusWeeks(1) }
         SleepScale.Month -> today.withDayOfMonth(1).plusMonths(offset.toLong()).let { it to it.plusMonths(1) }
@@ -461,6 +524,16 @@ fun SleepDetailSheet(onClose: () -> Unit) {
             ) {
                 Text("Sleep", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.padding(top = 8.dp).alpha(1f - collapse))
+
+                SleepSummary(last7, goal).insight?.let { (text, tone) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tone.color.copy(alpha = 0.12f))
+                            .border(1.dp, tone.color.copy(alpha = 0.3f), RoundedCornerShape(18.dp)).padding(16.dp)) {
+                        Icon(if (tone == SleepSummary.Tone.Low) Icons.Filled.Bedtime else Icons.Filled.CheckCircle, null,
+                            tint = tone.color, modifier = Modifier.size(18.dp))
+                        RawText(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
+                    }
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SleepScale.entries.forEach { sc ->
